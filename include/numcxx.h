@@ -1078,11 +1078,11 @@ public:
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] const_reference flat_unchecked( size_type i) const {                                                                return flat_contiguous_ ? data_handle()[i] : desc_.get_flat_unchecked(i); }
-  [[nodiscard]]       reference flat_unchecked( size_type i)       {                                                                return flat_contiguous_ ? data_handle()[i] : desc_.get_flat_unchecked(i); }
+  [[nodiscard]] const_reference flat_unchecked( size_type i) const {                                                                return is_flat_contiguous() ? data_handle()[i] : desc_.get_flat_unchecked(i); }
+  [[nodiscard]]       reference flat_unchecked( size_type i)       {                                                                return is_flat_contiguous() ? data_handle()[i] : desc_.get_flat_unchecked(i); }
   // flat() checks bounds and supports negative indices.
-  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))     ; }
-  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))     ; }
+  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))         ; }
+  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))         ; }
 
   // subset operations using N-dimensional slice specifiers.
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
@@ -1213,8 +1213,7 @@ public:
 
 private:
   [[nodiscard]] static constexpr bool
-  init_flat_contiguous(const mdspan_type& span,
-                       const std::array<bool, extents_type::rank()>& reverse) noexcept {
+  init_flat_contiguous(const mdspan_type& span, const std::array<bool, extents_type::rank()>& reverse) noexcept {
     if (span.size() <= 1)
       return true;
     if (!span.mapping().is_exhaustive())
@@ -1243,9 +1242,7 @@ private:
     return true;
   }
 
-  [[nodiscard]] constexpr bool is_flat_contiguous() const noexcept {
-    return flat_contiguous_;
-  }
+  [[nodiscard]] constexpr bool is_flat_contiguous() const noexcept { return flat_contiguous_; }
 
   template <typename BoolExpr> std::vector<size_type> resolve_mask_offsets(const BoolExpr& expr) const {
     std::vector<size_type> offsets;
