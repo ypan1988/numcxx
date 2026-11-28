@@ -601,23 +601,26 @@ public:
 
 private:
   size_type calc_flat_offset(size_type i) const noexcept {
-    size_type offset = 0, remaining = i;
-    auto process_dim = [&](size_type r) {
-      const size_type dim_len = extent(r);
-      size_type idx = remaining % dim_len;
-      if (reverse_dims_[r])
-        idx = dim_len - 1 - idx;
-      offset += idx * src_.stride(r);
-      remaining /= dim_len;
-    };
-    if constexpr (std::is_same_v<default_layout, layout_right>) {
-      for (size_type r = rank; r-- > 0;)
-        process_dim(r);
-    } else {
-      for (size_type r = 0; r < rank; ++r)
-        process_dim(r);
+    if constexpr (rank == 0) { return 0; }
+    else {
+      size_type offset = 0, remaining = i;
+      auto process_dim = [&](size_type r) {
+        const size_type dim_len = extent(r);
+        size_type idx = remaining % dim_len;
+        if (reverse_dims_[r])
+          idx = dim_len - 1 - idx;
+        offset += idx * src_.stride(r);
+        remaining /= dim_len;
+      };
+      if constexpr (std::is_same_v<default_layout, layout_right>) {
+        for (size_type r = rank; r-- > 0;)
+          process_dim(r);
+      } else {
+        for (size_type r = 0; r < rank; ++r)
+          process_dim(r);
+      }
+      return offset;
     }
-    return offset;
   }
 
   MdSpan src_;
@@ -763,11 +766,11 @@ public:
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] const_reference flat_unchecked( size_type i) const;
-  [[nodiscard]]       reference flat_unchecked( size_type i)      ;
+  [[nodiscard]] const_reference flat_unchecked( size_type i) const {                                                            return is_flat_contiguous()? data()[i] : desc_.get_flat_unchecked(i); }
+  [[nodiscard]]       reference flat_unchecked( size_type i)       {                                                            return is_flat_contiguous()? data()[i] : desc_.get_flat_unchecked(i); }
   // flat() checks bounds and supports negative indices.
-  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "ndarray::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
-  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "ndarray::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "ndarray::flat"); return  flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "ndarray::flat"); return  flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
   // basic slicing using slice specifiers (i.e., slice, full_extent, std::pair, or scalar index).
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
@@ -901,7 +904,7 @@ private:
   template <class>               friend class   nc_val_expr;
   // clang-format on
 
-  [[nodiscard]] static constexpr bool flat_contiguous() noexcept {
+  [[nodiscard]] static constexpr bool is_flat_contiguous() noexcept {
     return std::is_same_v<layout_type, default_layout>;
   }
 
@@ -994,7 +997,6 @@ private:
 private:
   mdarray_type elem_;
   detail::indexing::mdspan_desc<mdspan_type> desc_{to_mdspan()};
-  bool is_flat_contiguous_ = flat_contiguous();
 
   // std::vector<size_type> logical_offset_;
 };
@@ -2938,30 +2940,6 @@ template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::argma
   for (size_type i = 0; i < result.size(); ++i)
     result.flat_unchecked(i) = pairs.flat_unchecked(i).second;
   return result;
-}
-
-template <typename Tp, typename Ex, typename Lp>
-typename ndarray<Tp, Ex, Lp>::const_reference ndarray<Tp, Ex, Lp>::flat_unchecked(size_type i) const {
-  if constexpr (std::is_same_v<layout_type, default_layout>)
-    return data()[i];
-  else {
-    auto idx = unravel_index<default_layout>(i, extents());
-
-    const auto& mapping = elem_.mapping();
-    return std::apply([&](auto... idxs) -> decltype(auto) { return data()[mapping(idxs...)]; }, idx);
-  }
-}
-
-template <typename Tp, typename Ex, typename Lp>
-typename ndarray<Tp, Ex, Lp>::reference ndarray<Tp, Ex, Lp>::flat_unchecked(size_type i) {
-  if constexpr (std::is_same_v<layout_type, default_layout>)
-    return data()[i];
-  else {
-    auto idx = unravel_index<default_layout>(i, extents());
-
-    const auto& mapping = elem_.mapping();
-    return std::apply([&](auto... idxs) -> decltype(auto) { return data()[mapping(idxs...)]; }, idx);
-  }
 }
 
 template <typename Tp, typename Ex, typename Lp> auto gslice_view<Tp, Ex, Lp>::eval() const {
