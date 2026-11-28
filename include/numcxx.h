@@ -1051,7 +1051,7 @@ public:
   explicit gslice_view(mdspan_type span, std::array<bool, extents_type::rank()> reverse = {})
     : span_(span), reverse_dims_(reverse), desc_(span, reverse),
       has_reversed_dim_(std::any_of(reverse.begin(), reverse.end(), [](bool b) { return b; })),
-      flat_contiguous_(is_flat_contiguous(span, reverse)) {}
+      flat_contiguous_(init_flat_contiguous(span, reverse)) {}
   ~gslice_view() = default;
 
   // assignment:
@@ -1060,28 +1060,29 @@ public:
 
   // N-dimensional element access.
   // operator[] is unchecked and does not support negative indices.
+  // without multidimensional subscripting (C++23), it is available only for rank == 1.
 #if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202211L
-  template <class... Idxs> requires elem_access_arguments<Extents::rank(), Idxs...>
-  [[nodiscard]] const_reference operator[]  (Idxs&&... idxs) const {                               return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
-  template <class... Idxs> requires elem_access_arguments<Extents::rank(), Idxs...>
-  [[nodiscard]]       reference operator[]  (Idxs&&... idxs)       {                               return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
+  [[nodiscard]] const_reference operator[]  (Idxs&&... idxs) const                               { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
+  [[nodiscard]]       reference operator[]  (Idxs&&... idxs)                                     { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
 #else
-  [[nodiscard]] const_reference operator[]     (size_type i) const requires (rank() == 1) {        return                                        flat_unchecked(i); }
-  [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1) {        return                                        flat_unchecked(i); }
+  [[nodiscard]] const_reference operator[]     (size_type i) const requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
+  [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
 #endif
   // operator() checks bounds and supports negative indices.
-  template <class... Idxs> requires elem_access_arguments<Extents::rank(), Idxs...>
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
   [[nodiscard]] const_reference operator()  (Idxs&&... idxs) const { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
-  template <class... Idxs> requires elem_access_arguments<Extents::rank(), Idxs...>
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
   [[nodiscard]]       reference operator()  (Idxs&&... idxs)       { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] const_reference flat_unchecked( size_type i) const { return flat_contiguous_ ? data_handle()[i] : desc_.get_flat_unchecked(i); }
-  [[nodiscard]]       reference flat_unchecked( size_type i)       { return flat_contiguous_ ? data_handle()[i] : desc_.get_flat_unchecked(i); }
+  [[nodiscard]] const_reference flat_unchecked( size_type i) const {                                                                return flat_contiguous_ ? data_handle()[i] : desc_.get_flat_unchecked(i); }
+  [[nodiscard]]       reference flat_unchecked( size_type i)       {                                                                return flat_contiguous_ ? data_handle()[i] : desc_.get_flat_unchecked(i); }
   // flat() checks bounds and supports negative indices.
-  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
-  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))     ; }
+  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))     ; }
 
   // subset operations using N-dimensional slice specifiers.
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
@@ -1211,8 +1212,9 @@ public:
   // clang-format on
 
 private:
-  static bool is_flat_contiguous(const mdspan_type& span,
-                                 const std::array<bool, extents_type::rank()>& reverse) noexcept {
+  [[nodiscard]] static constexpr bool
+  init_flat_contiguous(const mdspan_type& span,
+                       const std::array<bool, extents_type::rank()>& reverse) noexcept {
     if (span.size() <= 1)
       return true;
     if (!span.mapping().is_exhaustive())
@@ -1222,7 +1224,7 @@ private:
         return false;
 
     size_type expected_stride = 1;
-    auto check_dim = [&](rank_type r) {
+    auto check_dim = [&](rank_type r) constexpr {
       if (span.extent(r) > 1 && span.stride(r) != expected_stride)
         return false;
       expected_stride *= span.extent(r);
@@ -1239,6 +1241,10 @@ private:
           return false;
     }
     return true;
+  }
+
+  [[nodiscard]] constexpr bool is_flat_contiguous() const noexcept {
+    return flat_contiguous_;
   }
 
   template <typename BoolExpr> std::vector<size_type> resolve_mask_offsets(const BoolExpr& expr) const {
@@ -1282,7 +1288,7 @@ private:
   detail::indexing::mdspan_desc<mdspan_type> desc_{span_};
 
   bool has_reversed_dim_;
-  bool flat_contiguous_;
+  bool flat_contiguous_ = init_flat_contiguous(span_, reverse_dims_);
   // std::vector<size_type> logical_offset_;
 };
 
