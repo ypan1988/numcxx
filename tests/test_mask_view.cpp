@@ -337,7 +337,7 @@ TEST(NdarrayIndirectTest, IndexArrayAndGsliceSource) {
   rows[0] = 0;
   rows[1] = 2;
   auto view = a[numcxx::indirect(rows)];
-  static_assert(std::is_same_v<decltype(view), numcxx::indirect_view<numcxx::index_type, 2>>, "view type");
+  static_assert(std::is_same_v<decltype(view), numcxx::indirect_view<numcxx::index_type, numcxx::dextents<2>>>, "view type");
   static_assert(std::is_same_v<decltype(view(1, 1)), numcxx::index_type&>, "element type");
   numcxx::index_type val = view(1, 1);
   EXPECT_EQ(val, 5);

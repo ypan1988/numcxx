@@ -256,3 +256,35 @@ TEST(IndirectViewIxTest, ParenAndBracketEquivalenceConst) {
   EXPECT_EQ(v1(0, 0), v2(0, 0));
   EXPECT_EQ(v1(1, 1), v2(1, 1));
 }
+
+TEST(IndirectViewIxTest, StructuralConsistencyAndReversalState) {
+  imat a = {{1, 2, 3}, {4, 5, 6}};
+
+  auto v = a(full_extent, uvec{0, 2});
+  static_assert(std::is_same_v<decltype(v), indirect_view<index_type, dextents<2>, default_layout>>);
+  static_assert(std::is_same_v<typename decltype(v)::element_type, index_type>);
+  static_assert(std::is_same_v<typename decltype(v)::value_type, index_type>);
+  static_assert(std::is_same_v<typename decltype(v)::extents_type, dextents<2>>);
+  static_assert(std::is_same_v<typename decltype(v)::layout_type, default_layout>);
+  static_assert(decltype(v)::rank() == 2);
+  EXPECT_FALSE(v.has_reversed_dim());
+  EXPECT_FALSE(v.reverse_dims()[0]);
+  EXPECT_FALSE(v.reverse_dims()[1]);
+
+  auto reversed_rows = a(slice({}, {}, -1), full_extent);
+  auto v_rev = reversed_rows(full_extent, uvec{0, 2});
+  static_assert(std::is_same_v<decltype(v_rev), indirect_view<index_type, dextents<2>, default_layout>>);
+  EXPECT_TRUE(v_rev.has_reversed_dim());
+  EXPECT_TRUE(v_rev.reverse_dims()[0]);
+  EXPECT_FALSE(v_rev.reverse_dims()[1]);
+  EXPECT_EQ(v_rev(0, 0), 4);
+  EXPECT_EQ(v_rev(0, 1), 6);
+  EXPECT_EQ(v_rev(1, 0), 1);
+  EXPECT_EQ(v_rev(1, 1), 3);
+
+  auto evaluated = v_rev.eval();
+  EXPECT_EQ(evaluated(0, 0), 4);
+  EXPECT_EQ(evaluated(0, 1), 6);
+  EXPECT_EQ(evaluated(1, 0), 1);
+  EXPECT_EQ(evaluated(1, 1), 3);
+}
