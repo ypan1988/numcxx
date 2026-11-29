@@ -214,6 +214,7 @@ using Kokkos::full_extent;
 using Kokkos::full_extent_t;
 using Kokkos::layout_left;
 using Kokkos::layout_right;
+using Kokkos::default_accessor;
 using Kokkos::mdspan;
 using Kokkos::strided_slice;
 using Kokkos::submdspan;
@@ -226,6 +227,7 @@ using std::full_extent;
 using std::full_extent_t;
 using std::layout_left;
 using std::layout_right;
+using std::default_accessor;
 using std::mdarray;
 using std::mdspan;
 using std::strided_slice;
@@ -547,6 +549,7 @@ template <class MdSpan>
 class mdspan_desc {
 public:
   using mdspan_type = MdSpan;
+  using element_type  = typename mdspan_type::element_type;
   using extents_type  = typename mdspan_type::extents_type;
   using layout_type   = typename mdspan_type::layout_type;
   using accessor_type = typename mdspan_type::accessor_type;
@@ -603,8 +606,10 @@ public:
 
 private:
   [[nodiscard]] constexpr bool init_flat_contiguous() const noexcept {
-    if constexpr (rank == 0) { return 0; }
-    else {
+    if constexpr (rank == 0) { return true; }
+    else if constexpr (!std::is_same_v<accessor_type, detail::default_accessor<element_type>>) {
+      return false;
+    } else {
       if (src_.size() <= 1)
         return true;
       if (!src_.mapping().is_exhaustive())
