@@ -599,6 +599,35 @@ public:
   [[nodiscard]] constexpr decltype(auto) get_flat_unchecked  (size_type i) const { return src_.accessor().access(src_.data_handle(), calc_flat_offset(i)); }
   [[nodiscard]] constexpr decltype(auto) get_flat_unchecked  (size_type i)       { return src_.accessor().access(src_.data_handle(), calc_flat_offset(i)); }
 
+  [[nodiscard]] constexpr bool init_flat_contiguous() const noexcept {
+    if (src_.size() <= 1)
+      return true;
+    if (!src_.mapping().is_exhaustive())
+      return false;
+    for (size_type r = 0; r < extents_type::rank(); ++r)
+      if (reverse_dims_[r] && src_.extent(r) > 1)
+        return false;
+    size_type expected_stride = 1;
+    auto check_dim = [&](size_type r) constexpr {
+      if (src_.extent(r) > 1 && src_.stride(r) != expected_stride)
+        return false;
+      expected_stride *= src_.extent(r);
+      return true;
+    };
+
+    if constexpr (std::is_same_v<default_layout, layout_right>) {
+      for (size_type r = extents_type::rank(); r-- > 0;)
+        if (!check_dim(r))
+          return false;
+    } else {
+      for (size_type r = 0; r < extents_type::rank(); ++r)
+        if (!check_dim(r))
+          return false;
+    }
+
+    return true;
+  }
+
 private:
   size_type calc_flat_offset(size_type i) const noexcept {
     if constexpr (rank == 0) { return 0; }
@@ -1052,7 +1081,7 @@ public:
   explicit gslice_view(mdspan_type span, std::array<bool, extents_type::rank()> reverse = {})
     : span_(span), reverse_dims_(reverse), desc_(span, reverse),
       has_reversed_dim_(std::any_of(reverse.begin(), reverse.end(), [](bool b) { return b; })),
-      flat_contiguous_(init_flat_contiguous(span, reverse)) {}
+      flat_contiguous_(desc_.init_flat_contiguous()) {}
   ~gslice_view() = default;
 
   // assignment:
@@ -1213,36 +1242,6 @@ public:
   // clang-format on
 
 private:
-  [[nodiscard]] static constexpr bool
-  init_flat_contiguous(const mdspan_type& span, const std::array<bool, extents_type::rank()>& reverse) noexcept {
-    if (span.size() <= 1)
-      return true;
-    if (!span.mapping().is_exhaustive())
-      return false;
-    for (rank_type r = 0; r < extents_type::rank(); ++r)
-      if (reverse[r] && span.extent(r) > 1)
-        return false;
-
-    size_type expected_stride = 1;
-    auto check_dim = [&](rank_type r) constexpr {
-      if (span.extent(r) > 1 && span.stride(r) != expected_stride)
-        return false;
-      expected_stride *= span.extent(r);
-      return true;
-    };
-
-    if constexpr (std::is_same_v<default_layout, layout_right>) {
-      for (rank_type r = extents_type::rank(); r-- > 0;)
-        if (!check_dim(r))
-          return false;
-    } else {
-      for (rank_type r = 0; r < extents_type::rank(); ++r)
-        if (!check_dim(r))
-          return false;
-    }
-    return true;
-  }
-
   [[nodiscard]] constexpr bool is_flat_contiguous() const noexcept { return flat_contiguous_; }
 
   template <typename BoolExpr> std::vector<size_type> resolve_mask_offsets(const BoolExpr& expr) const {
@@ -1283,11 +1282,10 @@ private:
 private:
   mdspan_type span_;
   std::array<bool, extents_type::rank()> reverse_dims_{};
-  detail::indexing::mdspan_desc<mdspan_type> desc_{span_};
+  detail::indexing::mdspan_desc<mdspan_type> desc_{span_, reverse_dims_};
 
   bool has_reversed_dim_;
-  bool flat_contiguous_ = init_flat_contiguous(span_, reverse_dims_);
-  // std::vector<size_type> logical_offset_;
+  bool flat_contiguous_ = desc_.init_flat_contiguous();
 };
 
 namespace detail {
