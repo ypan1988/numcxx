@@ -1300,27 +1300,25 @@ public:
 
   indirect_accessor() = default;
   indirect_accessor(std::vector<size_type> indices, size_type target_axis, std::array<size_type, Rank> source_extents,
-                    std::array<size_type, Rank> view_extents, std::array<size_type, Rank> strides,
-                    std::array<bool, Rank> reverse_dims)
+                    std::array<size_type, Rank> view_extents, std::array<size_type, Rank> strides)
       : indices_(std::move(indices)), target_axis_(target_axis), source_extents_(source_extents),
-        view_extents_(view_extents), strides_(strides), reverse_dims_(reverse_dims) {}
+        view_extents_(view_extents), strides_(strides) {}
 
   indirect_accessor(std::vector<size_type> indices, std::array<size_type, Rank> source_extents,
-                    std::array<size_type, Rank> view_extents, std::array<size_type, Rank> strides,
-                    std::array<bool, Rank> reverse_dims)
-      : indirect_accessor(std::move(indices), 0, source_extents, view_extents, strides, reverse_dims) {}
+                    std::array<size_type, Rank> view_extents, std::array<size_type, Rank> strides)
+      : indirect_accessor(std::move(indices), 0, source_extents, view_extents, strides) {}
 
   template <class Other>
     requires std::same_as<std::remove_const_t<Other>, std::remove_const_t<Tp>>
   indirect_accessor(const indirect_accessor<Other, Rank>& other)
       : indices_(other.indices_), target_axis_(other.target_axis_), source_extents_(other.source_extents_),
-        view_extents_(other.view_extents_), strides_(other.strides_), reverse_dims_(other.reverse_dims_) {}
+        view_extents_(other.view_extents_), strides_(other.strides_) {}
 
   reference access(data_handle_type p, size_type i) const noexcept { return p[physical_offset(i)]; }
   data_handle_type offset(data_handle_type p, size_type i) const noexcept { return p + physical_offset(i); }
   friend bool operator==(const indirect_accessor& a, const indirect_accessor& b) noexcept {
     return a.indices_ == b.indices_ && a.target_axis_ == b.target_axis_ && a.source_extents_ == b.source_extents_ &&
-           a.view_extents_ == b.view_extents_ && a.strides_ == b.strides_ && a.reverse_dims_ == b.reverse_dims_;
+           a.view_extents_ == b.view_extents_ && a.strides_ == b.strides_;
   }
 
 private:
@@ -1333,8 +1331,6 @@ private:
       i /= view_extents_[r];
       if (r == target_axis_)
         coordinate = indices_[coordinate];
-      if (reverse_dims_[r])
-        coordinate = source_extents_[r] - 1 - coordinate;
       offset += coordinate * strides_[r];
     }
     return offset;
@@ -1344,7 +1340,6 @@ private:
   std::array<size_type, Rank> source_extents_{};
   std::array<size_type, Rank> view_extents_{};
   std::array<size_type, Rank> strides_{};
-  std::array<bool, Rank> reverse_dims_{};
 };
 } // namespace detail
 
@@ -1406,7 +1401,7 @@ public:
   explicit indirect_view(mdspan_type span, std::array<bool, extents_type::rank()> reverse = {})
       : span_(span),
         reverse_dims_(reverse),
-        desc_(span_),
+        desc_(span, reverse),
         has_reversed_dim_(std::any_of(reverse.begin(), reverse.end(), [](bool b) { return b; })) {}
 
   indirect_view(data_handle_type data, extents_type extents, accessor_type accessor,
@@ -1434,8 +1429,25 @@ public:
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] const_reference flat_unchecked( size_type i) const { return span_.data_handle()[span_.accessor().physical_offset(i)]; }
-  [[nodiscard]]       reference flat_unchecked( size_type i)       { return span_.data_handle()[span_.accessor().physical_offset(i)]; }
+  [[nodiscard]] const_reference flat_unchecked(size_type i) const {
+    if (!has_reversed_dim_) {
+      return span_.data_handle()[span_.accessor().physical_offset(i)];
+    }
+    const auto coords = unravel_index<layout_type>(i, extents());
+    return std::apply([this](auto... idxs) -> decltype(auto) {
+      return desc_.get_element_unchecked(idxs...);
+    }, coords);
+  }
+
+  [[nodiscard]] reference flat_unchecked(size_type i) {
+    if (!has_reversed_dim_) {
+      return span_.data_handle()[span_.accessor().physical_offset(i)];
+    }
+    const auto coords = unravel_index<layout_type>(i, extents());
+    return std::apply([this](auto... idxs) -> decltype(auto) {
+      return desc_.get_element_unchecked(idxs...);
+    }, coords);
+  }
   // flat() checks bounds and supports negative indices.
   [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
@@ -1503,7 +1515,7 @@ private:
   template <class, class, class> friend class indirect_view;
   mdspan_type span_;
   std::array<bool, extents_type::rank()> reverse_dims_{};
-  detail::indexing::mdspan_desc<mdspan_type> desc_{span_};
+  detail::indexing::mdspan_desc<mdspan_type> desc_{span_, reverse_dims_};
   bool has_reversed_dim_ = false;
 };
 
@@ -1527,8 +1539,15 @@ auto make_indirect_view(MdSpan&& src, std::vector<size_type> indices, size_type 
   using view_type = indirect_view<element_type, ::numcxx::dextents<Rank>, default_layout>;
   using extents_type = typename view_type::extents_type;
   using accessor_type = typename view_type::accessor_type;
+  if (reverse_dims[target_axis]) {
+    const size_type target_dim_len = source_extents[target_axis];
+    for (auto& idx : indices) {
+      idx = target_dim_len - 1 - idx;
+    }
+    reverse_dims[target_axis] = false;
+  }
   return view_type(src.data_handle(), extents_type(view_extents),
-                   accessor_type(std::move(indices), target_axis, source_extents, view_extents, strides, reverse_dims),
+                   accessor_type(std::move(indices), target_axis, source_extents, view_extents, strides),
                    reverse_dims);
 }
 
@@ -2604,9 +2623,17 @@ auto make_indirect_view_from_base(BaseView&& base_view, std::vector<size_type> i
   view_extents[NewTargetAxis] = indices_vec.size();
   std::array<bool, ResultRank> reverse_dims = base_view.reverse_dims();
 
+  if (reverse_dims[NewTargetAxis]) {
+    const size_type target_dim_len = source_extents[NewTargetAxis];
+    for (auto& idx : indices_vec) {
+      idx = target_dim_len - 1 - idx;
+    }
+    reverse_dims[NewTargetAxis] = false;
+  }
+
   return view_type(
       base_view.data_handle(), extents_type(view_extents),
-      accessor_type(std::move(indices_vec), NewTargetAxis, source_extents, view_extents, strides, reverse_dims),
+      accessor_type(std::move(indices_vec), NewTargetAxis, source_extents, view_extents, strides),
       reverse_dims);
 }
 

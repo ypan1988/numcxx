@@ -36,10 +36,17 @@ TEST(IndirectViewIxTest, NegativeStepSliceBeforeDiscrete) {
   auto selected = reversed[indirect(full_extent, uvec{0, 1})]; // Columns 0, 1 of reversed view -> original columns 2, 1
   EXPECT_EQ(selected.extent(0), 2);
   EXPECT_EQ(selected.extent(1), 2);
+  EXPECT_FALSE(selected.has_reversed_dim());
+  EXPECT_FALSE(selected.reverse_dims()[0]);
+  EXPECT_FALSE(selected.reverse_dims()[1]);
   EXPECT_EQ(selected(0, 0), 3);
   EXPECT_EQ(selected(0, 1), 2);
   EXPECT_EQ(selected(1, 0), 6);
   EXPECT_EQ(selected(1, 1), 5);
+  EXPECT_EQ(selected.flat_unchecked(0), 3);
+  EXPECT_EQ(selected.flat_unchecked(1), 2);
+  EXPECT_EQ(selected.flat_unchecked(2), 6);
+  EXPECT_EQ(selected.flat_unchecked(3), 5);
 }
 
 TEST(IndirectViewIxTest, PaddingTailWithFullExtent) {
@@ -153,12 +160,21 @@ TEST(IndirectViewIxTest, RowReversalBeforeColumnDiscrete) {
   imat a = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}};
   auto reversed_rows = a(slice({}, {}, -1), full_extent); // row 0 is {7,8,9}, row 2 is {1,2,3}
   auto selected = reversed_rows[indirect(full_extent, uvec{0, 2})];
+  EXPECT_TRUE(selected.has_reversed_dim());
+  EXPECT_TRUE(selected.reverse_dims()[0]);
+  EXPECT_FALSE(selected.reverse_dims()[1]);
   EXPECT_EQ(selected(0, 0), 7);
   EXPECT_EQ(selected(0, 1), 9);
   EXPECT_EQ(selected(1, 0), 4);
   EXPECT_EQ(selected(1, 1), 6);
   EXPECT_EQ(selected(2, 0), 1);
   EXPECT_EQ(selected(2, 1), 3);
+  EXPECT_EQ(selected.flat_unchecked(0), 7);
+  EXPECT_EQ(selected.flat_unchecked(1), 9);
+  EXPECT_EQ(selected.flat_unchecked(2), 4);
+  EXPECT_EQ(selected.flat_unchecked(3), 6);
+  EXPECT_EQ(selected.flat_unchecked(4), 1);
+  EXPECT_EQ(selected.flat_unchecked(5), 3);
 }
 
 TEST(IndirectViewIxTest, ParenAndBracketEquivalence) {
