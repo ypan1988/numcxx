@@ -561,6 +561,8 @@ public:
   [[nodiscard]] constexpr         size_type    size() const noexcept { return static_cast<size_type>(src_.size()); }
   [[nodiscard]] constexpr         size_type  extent(size_type axis) const noexcept { return static_cast<size_type>(src_.extent(axis)); }
 
+  [[nodiscard]] constexpr bool   is_flat_contiguous() const noexcept { return flat_contiguous_; }
+
   template <class... Idxs> requires (sizeof...(Idxs) == rank)
   constexpr void check_indices(Idxs&&... idxs) const {
     const std::array<index_type, rank> indices{static_cast<index_type>(idxs)...};
@@ -599,36 +601,39 @@ public:
   [[nodiscard]] constexpr decltype(auto) get_flat_unchecked  (size_type i) const { return src_.accessor().access(src_.data_handle(), calc_flat_offset(i)); }
   [[nodiscard]] constexpr decltype(auto) get_flat_unchecked  (size_type i)       { return src_.accessor().access(src_.data_handle(), calc_flat_offset(i)); }
 
+private:
   [[nodiscard]] constexpr bool init_flat_contiguous() const noexcept {
-    if (src_.size() <= 1)
-      return true;
-    if (!src_.mapping().is_exhaustive())
-      return false;
-    for (size_type r = 0; r < extents_type::rank(); ++r)
-      if (reverse_dims_[r] && src_.extent(r) > 1)
+    if constexpr (rank == 0) { return 0; }
+    else {
+      if (src_.size() <= 1)
+        return true;
+      if (!src_.mapping().is_exhaustive())
         return false;
-    size_type expected_stride = 1;
-    auto check_dim = [&](size_type r) constexpr {
-      if (src_.extent(r) > 1 && src_.stride(r) != expected_stride)
-        return false;
-      expected_stride *= src_.extent(r);
-      return true;
-    };
-
-    if constexpr (std::is_same_v<default_layout, layout_right>) {
-      for (size_type r = extents_type::rank(); r-- > 0;)
-        if (!check_dim(r))
-          return false;
-    } else {
       for (size_type r = 0; r < extents_type::rank(); ++r)
-        if (!check_dim(r))
+        if (reverse_dims_[r] && src_.extent(r) > 1)
           return false;
-    }
+      size_type expected_stride = 1;
+      auto check_dim = [&](size_type r) constexpr {
+        if (src_.extent(r) > 1 && src_.stride(r) != expected_stride)
+          return false;
+        expected_stride *= src_.extent(r);
+        return true;
+      };
 
-    return true;
+      if constexpr (std::is_same_v<default_layout, layout_right>) {
+        for (size_type r = extents_type::rank(); r-- > 0;)
+          if (!check_dim(r))
+            return false;
+      } else {
+        for (size_type r = 0; r < extents_type::rank(); ++r)
+          if (!check_dim(r))
+            return false;
+      }
+
+      return true;
+    }
   }
 
-private:
   size_type calc_flat_offset(size_type i) const noexcept {
     if constexpr (rank == 0) { return 0; }
     else {
@@ -652,8 +657,9 @@ private:
     }
   }
 
-  MdSpan src_;
-  std::array<bool, rank> reverse_dims_;
+  mdspan_type src_;
+  std::array<bool, rank> reverse_dims_{};
+  bool flat_contiguous_ = init_flat_contiguous();
 };
 
 }
@@ -1080,8 +1086,7 @@ public:
   gslice_view(gslice_view &&) noexcept = default;
   explicit gslice_view(mdspan_type span, std::array<bool, extents_type::rank()> reverse = {})
     : span_(span), reverse_dims_(reverse), desc_(span, reverse),
-      has_reversed_dim_(std::any_of(reverse.begin(), reverse.end(), [](bool b) { return b; })),
-      flat_contiguous_(desc_.init_flat_contiguous()) {}
+      has_reversed_dim_(std::any_of(reverse.begin(), reverse.end(), [](bool b) { return b; })) {}
   ~gslice_view() = default;
 
   // assignment:
@@ -1108,11 +1113,11 @@ public:
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] const_reference flat_unchecked( size_type i) const {                                                                return is_flat_contiguous() ? data_handle()[i] : desc_.get_flat_unchecked(i); }
-  [[nodiscard]]       reference flat_unchecked( size_type i)       {                                                                return is_flat_contiguous() ? data_handle()[i] : desc_.get_flat_unchecked(i); }
+  [[nodiscard]] const_reference flat_unchecked( size_type i) const {                                                                return desc_.is_flat_contiguous() ? data_handle()[i] : desc_.get_flat_unchecked(i); }
+  [[nodiscard]]       reference flat_unchecked( size_type i)       {                                                                return desc_.is_flat_contiguous() ? data_handle()[i] : desc_.get_flat_unchecked(i); }
   // flat() checks bounds and supports negative indices.
-  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))         ; }
-  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))         ; }
+  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))               ; }
+  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))               ; }
 
   // subset operations using N-dimensional slice specifiers.
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
@@ -1242,8 +1247,6 @@ public:
   // clang-format on
 
 private:
-  [[nodiscard]] constexpr bool is_flat_contiguous() const noexcept { return flat_contiguous_; }
-
   template <typename BoolExpr> std::vector<size_type> resolve_mask_offsets(const BoolExpr& expr) const {
     std::vector<size_type> offsets;
     offsets.reserve(expr.size());
@@ -1285,7 +1288,6 @@ private:
   detail::indexing::mdspan_desc<mdspan_type> desc_{span_, reverse_dims_};
 
   bool has_reversed_dim_;
-  bool flat_contiguous_ = desc_.init_flat_contiguous();
 };
 
 namespace detail {
