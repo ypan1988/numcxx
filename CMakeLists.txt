@@ -19,6 +19,7 @@ project (
 )
 
 include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 
 # ------------------------------------------------------------
 # Options
@@ -64,10 +65,15 @@ if(WIN32)
     set(OPENBLAS_INCLUDE_DIR ${OPENBLAS_ROOT}/include)
     set(OPENBLAS_LIBRARY_DIR ${OPENBLAS_ROOT}/lib)
     set(OPENBLAS_BIN_DIR ${OPENBLAS_ROOT}/bin)
+    if(MSVC)
+        set(OPENBLAS_IMPLIB ${OPENBLAS_LIBRARY_DIR}/libopenblas.lib)
+    else()
+        set(OPENBLAS_IMPLIB ${OPENBLAS_LIBRARY_DIR}/libopenblas.dll.a)
+    endif()
 
     add_library(numcxx::blas SHARED IMPORTED)
     set_target_properties(numcxx::blas PROPERTIES
-        IMPORTED_IMPLIB   "${OPENBLAS_LIBRARY_DIR}/libopenblas.lib"
+        IMPORTED_IMPLIB   "${OPENBLAS_IMPLIB}"
         IMPORTED_LOCATION  "${OPENBLAS_BIN_DIR}/libopenblas.dll"
         INTERFACE_INCLUDE_DIRECTORIES "${OPENBLAS_INCLUDE_DIR}"
     )
@@ -126,6 +132,54 @@ target_link_libraries(numcxx INTERFACE numcxx::blas)
 install(
     DIRECTORY include/
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+
+install(TARGETS numcxx
+    EXPORT numcxxTargets
+)
+
+install(EXPORT numcxxTargets
+    FILE numcxxTargets.cmake
+    NAMESPACE numcxx::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/numcxx
+)
+
+if(WIN32)
+    install(
+        DIRECTORY "${OPENBLAS_INCLUDE_DIR}/"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/numcxx_deps/openblas"
+    )
+    install(
+        FILES
+            "${OPENBLAS_LIBRARY_DIR}/libopenblas.lib"
+            "${OPENBLAS_LIBRARY_DIR}/libopenblas.dll.a"
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    )
+    install(
+        FILES "${OPENBLAS_BIN_DIR}/libopenblas.dll"
+        DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()
+
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/numcxxConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/numcxxConfig.cmake"
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/numcxx
+    PATH_VARS CMAKE_INSTALL_BINDIR CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_LIBDIR
+)
+
+# Version 0.0.0 has no declared compatibility range, so require exact matches.
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/numcxxConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY ExactVersion
+)
+
+install(
+    FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/numcxxConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/numcxxConfigVersion.cmake"
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/numcxx
 )
 
 # ------------------------------------------------------------
