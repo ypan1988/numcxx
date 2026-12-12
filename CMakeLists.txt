@@ -130,8 +130,10 @@ copy_runtime_dlls(demo)
 # ------------------------------------------------------------
 # Testing
 # ------------------------------------------------------------
-enable_testing()
-add_subdirectory(tests)
+if (NUMCXX_ENABLE_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
 
 if (NUMCXX_ENABLE_BENCHMARKS)
     add_subdirectory(benchmarks)
