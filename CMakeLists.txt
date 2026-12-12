@@ -25,10 +25,10 @@ project (
 option(NUMCXX_ENABLE_TESTS      "Enable tests."              Off)
 option(NUMCXX_ENABLE_EXAMPLES   "Build examples."            Off)
 option(NUMCXX_ENABLE_BENCHMARKS "Build benchmarks."          Off)
-option(NUMCXX_ENABLE_CLANG_TIDY "Enable clang-tidy analysis" ON)
+option(NUMCXX_ENABLE_CLANG_TIDY "Enable clang-tidy analysis" Off)
 option(NUMCXX_ENABLE_COVERAGE   "Enable code coverage"       Off)
 
-if (ENABLE_CLANG_TIDY)
+if (NUMCXX_ENABLE_CLANG_TIDY)
   find_program(CLANG_TIDY_EXE NAMES clang-tidy)
 
   if (CLANG_TIDY_EXE)
@@ -39,7 +39,7 @@ if (ENABLE_CLANG_TIDY)
       -warnings-as-errors=*
     )
   else()
-    message(WARNING "ENABLE_CLANG_TIDY is ON but clang-tidy was not found")
+    message(WARNING "NUMCXX_ENABLE_CLANG_TIDY is ON but clang-tidy was not found")
   endif()
 endif()
 
