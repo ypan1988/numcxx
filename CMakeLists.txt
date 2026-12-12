@@ -113,9 +113,11 @@ target_include_directories(numcxx
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/numcxx_deps/mdspan>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/numcxx_deps/stdblas>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/numcxx_deps/stdblas/experimental>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/numcxx_deps/mdspan>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/numcxx_deps/stdblas>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/numcxx_deps/stdblas/experimental>
 )
 
 target_compile_features(numcxx INTERFACE cxx_std_20)
