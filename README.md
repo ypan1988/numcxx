@@ -1,4 +1,4 @@
-# numcxx
+# NumCxx
 
 [![CI](https://github.com/ypan1988/numcxx/actions/workflows/ci.yml/badge.svg)](https://github.com/ypan1988/numcxx/actions/workflows/ci.yml)
 [![Benchmarks](https://github.com/ypan1988/numcxx/actions/workflows/benchmark.yml/badge.svg)](https://github.com/ypan1988/numcxx/actions/workflows/benchmark.yml)
@@ -11,6 +11,3 @@
 ## Quick Start
 
 ## Documentation
-
-## License
-Apache 2.0 with LLVM exception.
