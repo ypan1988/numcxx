@@ -9,7 +9,7 @@ using numcxx::slice;
  * Helper: fill a 2D ndarray with predictable values
  * a(i, j) = 10*i + j
  * ------------------------------------------------------------ */
-static void fill_2d(numcxx::imat &a) {
+static void fill_2d(numcxx::imat& a) {
   for (int i = 0; i < static_cast<int>(a.extent(0)); ++i) {
     for (int j = 0; j < static_cast<int>(a.extent(1)); ++j) {
       a(i, j) = i * 10 + j;
@@ -49,16 +49,13 @@ template <class Layout> static void check_partial_indexing() {
   EXPECT_EQ(line(3), 123);
 
   auto sliced_line = a(1, slice{1, 3});
-  static_assert(std::decay_t<decltype(sliced_line)>::extents_type::rank() ==
-                2);
+  static_assert(std::decay_t<decltype(sliced_line)>::extents_type::rank() == 2);
   EXPECT_EQ(sliced_line.extent(0), 2);
   EXPECT_EQ(sliced_line.extent(1), 4);
   EXPECT_EQ(sliced_line(1, 0), 120);
 
   auto slice_with_omitted_axes = a(slice{0, 2}, 1);
-  static_assert(
-      std::decay_t<decltype(slice_with_omitted_axes)>::extents_type::rank() ==
-      2);
+  static_assert(std::decay_t<decltype(slice_with_omitted_axes)>::extents_type::rank() == 2);
   EXPECT_EQ(slice_with_omitted_axes.extent(0), 2);
   EXPECT_EQ(slice_with_omitted_axes.extent(1), 4);
   EXPECT_EQ(slice_with_omitted_axes(1, 3), 113);
@@ -68,23 +65,18 @@ template <class Layout> static void check_partial_indexing() {
   EXPECT_EQ(a(1)(2, 3), 900);
   EXPECT_EQ(a(1, 2)(3), 900);
 
-  const auto &const_a = a;
+  const auto& const_a = a;
   auto const_plane = const_a(1);
-  static_assert(std::is_const_v<
-                typename std::decay_t<decltype(const_plane)>::element_type>);
+  static_assert(std::is_const_v<typename std::decay_t<decltype(const_plane)>::element_type>);
   EXPECT_EQ(const_plane(2, 3), 900);
 
   auto reversed_plane = a(slice({}, {}, -1))(0);
   EXPECT_EQ(reversed_plane(1, 2), 112);
 }
 
-TEST(ElementAccess, PartialIndexingFillsTrailingAxesInRowMajor) {
-  check_partial_indexing<numcxx::layout_right>();
-}
+TEST(ElementAccess, PartialIndexingFillsTrailingAxesInRowMajor) { check_partial_indexing<numcxx::layout_right>(); }
 
-TEST(ElementAccess, PartialIndexingFillsTrailingAxesInColumnMajor) {
-  check_partial_indexing<numcxx::layout_left>();
-}
+TEST(ElementAccess, PartialIndexingFillsTrailingAxesInColumnMajor) { check_partial_indexing<numcxx::layout_left>(); }
 
 TEST(ElementAccess, SliceAndGsliceSubscripts) {
   numcxx::imat a(3, 4);
@@ -92,8 +84,7 @@ TEST(ElementAccess, SliceAndGsliceSubscripts) {
 
   auto call_view = a(slice{1, 3}, slice{1, 4});
   auto gslice_view = a[numcxx::gslice(slice{1, 3}, slice{1, 4})];
-  static_assert(std::decay_t<decltype(gslice_view)>::extents_type::rank() ==
-                2);
+  static_assert(std::decay_t<decltype(gslice_view)>::extents_type::rank() == 2);
   EXPECT_EQ(gslice_view.extent(0), call_view.extent(0));
   EXPECT_EQ(gslice_view.extent(1), call_view.extent(1));
   EXPECT_EQ(gslice_view(1, 2), call_view(1, 2));
@@ -101,8 +92,7 @@ TEST(ElementAccess, SliceAndGsliceSubscripts) {
   EXPECT_EQ(a(2, 3), 99);
 
   auto nested_view = gslice_view[numcxx::gslice(1, slice{1, 3})];
-  static_assert(std::decay_t<decltype(nested_view)>::extents_type::rank() ==
-                1);
+  static_assert(std::decay_t<decltype(nested_view)>::extents_type::rank() == 1);
   EXPECT_EQ(nested_view(0), 22);
   EXPECT_EQ(nested_view(1), 99);
 
@@ -117,13 +107,10 @@ TEST(ElementAccess, SliceAndGsliceSubscripts) {
   a(1, 2) = 42;
   EXPECT_EQ(a(1, 2), 42);
 
-  const auto &const_a = a;
-  auto const_view =
-      const_a[numcxx::gslice(slice{0, 2}, numcxx::full_extent)];
-  static_assert(std::is_const_v<
-                typename std::decay_t<decltype(const_view)>::element_type>);
+  const auto& const_a = a;
+  auto const_view = const_a[numcxx::gslice(slice{0, 2}, numcxx::full_extent)];
+  static_assert(std::is_const_v<typename std::decay_t<decltype(const_view)>::element_type>);
   EXPECT_EQ(const_view(1, 2), 42);
-
 }
 
 TEST(ElementAccess, NdarrayScalarReturnType) {
@@ -143,9 +130,9 @@ TEST(ElementAccess, ConstNdarrayElementAccess) {
   tmp(1, 0) = 3;
   tmp(1, 1) = 4;
 
-  const auto &a = tmp;
+  const auto& a = tmp;
 
-  const int &r = a(1, 1);
+  const int& r = a(1, 1);
   EXPECT_EQ(r, 4);
 }
 
@@ -155,29 +142,23 @@ TEST(ElementAccess, CheckedLinearAccessUsesStandardizedOutOfRangeErrors) {
   try {
     (void)a.flat(a.size());
     FAIL() << "Expected ndarray::flat to throw";
-  } catch (const std::out_of_range &e) {
-    EXPECT_STREQ(
-        e.what(),
-        "ndarray::flat: index 3 out of bounds for size 3");
+  } catch (const std::out_of_range& e) {
+    EXPECT_STREQ(e.what(), "ndarray::flat: index 3 out of bounds for size 3");
   }
 
   try {
     (void)a.flat(a.size());
     FAIL() << "Expected ndarray::flat to throw";
-  } catch (const std::out_of_range &e) {
-    EXPECT_STREQ(
-        e.what(),
-        "ndarray::flat: index 3 out of bounds for size 3");
+  } catch (const std::out_of_range& e) {
+    EXPECT_STREQ(e.what(), "ndarray::flat: index 3 out of bounds for size 3");
   }
 
   auto view = a(slice{0, 2});
   try {
     (void)view.flat(view.size());
     FAIL() << "Expected gslice_view::flat to throw";
-  } catch (const std::out_of_range &e) {
-    EXPECT_STREQ(
-        e.what(),
-        "gslice_view::flat: index 2 out of bounds for size 2");
+  } catch (const std::out_of_range& e) {
+    EXPECT_STREQ(e.what(), "gslice_view::flat: index 2 out of bounds for size 2");
   }
 }
 
@@ -206,7 +187,7 @@ TEST(ElementAccess, ConstGsliceViewElementAccess) {
 
   const auto v = a(slice{0, 2}, slice{0, 2});
 
-  const int &r = v(1, 1);
+  const int& r = v(1, 1);
   EXPECT_EQ(r, 8);
 }
 

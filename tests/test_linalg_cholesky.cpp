@@ -49,8 +49,7 @@ TEST(LinalgCholeskyTest, FactorsKnownPositiveDefiniteMatrix) {
 }
 
 TEST(LinalgCholeskyTest, ColumnMajorInputReturnsCorrectFactor) {
-  using matrix = numcxx::ndarray<double, numcxx::dextents<2>,
-                                 numcxx::layout_left>;
+  using matrix = numcxx::ndarray<double, numcxx::dextents<2>, numcxx::layout_left>;
   matrix a(2, 2);
   a(0, 0) = 4.0;
   a(0, 1) = 2.0;
@@ -101,8 +100,7 @@ TEST(LinalgCholeskyTest, PreservesFloatAndComplexTypes) {
   float_matrix(1, 0) = 0.0f;
   float_matrix(1, 1) = 9.0f;
   const auto float_factor = numcxx::linalg::cholesky(float_matrix);
-  static_assert(std::is_same_v<typename decltype(float_factor)::value_type,
-                               float>);
+  static_assert(std::is_same_v<typename decltype(float_factor)::value_type, float>);
   EXPECT_FLOAT_EQ(float_factor(0, 0), 2.0f);
   EXPECT_FLOAT_EQ(float_factor(1, 1), 3.0f);
 
@@ -113,8 +111,7 @@ TEST(LinalgCholeskyTest, PreservesFloatAndComplexTypes) {
   complex_matrix(1, 0) = {2.0, 1.0};
   complex_matrix(1, 1) = {5.0, 0.0};
   const auto complex_factor = numcxx::linalg::cholesky(complex_matrix);
-  static_assert(std::is_same_v<typename decltype(complex_factor)::value_type,
-                               complex>);
+  static_assert(std::is_same_v<typename decltype(complex_factor)::value_type, complex>);
   EXPECT_EQ(complex_factor(0, 0), complex(2.0, 0.0));
   EXPECT_EQ(complex_factor(0, 1), complex{});
   EXPECT_EQ(complex_factor(1, 0), complex(1.0, 0.5));
@@ -136,9 +133,8 @@ TEST(LinalgCholeskyTest, ReportsFirstNonPositiveLeadingMinor) {
   try {
     (void)numcxx::linalg::cholesky(a);
     FAIL() << "expected a non-positive-definite matrix to throw";
-  } catch (const std::runtime_error &error) {
-    EXPECT_NE(std::string(error.what()).find("leading minor 2"),
-              std::string::npos);
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(std::string(error.what()).find("leading minor 2"), std::string::npos);
   }
 }
 
@@ -148,8 +144,7 @@ TEST(LinalgCholeskyTest, ReversedSliceUsesLogicalMatrixValues) {
   source(0, 1) = 2.0;
   source(1, 0) = 2.0;
   source(1, 1) = 3.0;
-  const auto reversed =
-      source(numcxx::slice({}, {}, -1), numcxx::slice({}, {}, -1));
+  const auto reversed = source(numcxx::slice({}, {}, -1), numcxx::slice({}, {}, -1));
 
   const auto factor = numcxx::linalg::cholesky(reversed);
   EXPECT_NEAR(factor(0, 0), std::sqrt(3.0), 1e-12);

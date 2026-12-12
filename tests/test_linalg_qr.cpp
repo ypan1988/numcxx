@@ -2,8 +2,7 @@
 #include <gtest/gtest.h>
 
 template <class Matrix, class Q, class R>
-void ExpectQRReconstruction(const Matrix &a, const Q &q, const R &r,
-                           double tolerance = 1e-12) {
+void ExpectQRReconstruction(const Matrix& a, const Q& q, const R& r, double tolerance = 1e-12) {
   for (numcxx::size_type i = 0; i < a.extent(0); ++i)
     for (numcxx::size_type j = 0; j < a.extent(1); ++j) {
       typename Matrix::value_type value{};
@@ -13,15 +12,13 @@ void ExpectQRReconstruction(const Matrix &a, const Q &q, const R &r,
     }
 }
 
-template <class Q> void ExpectOrthonormalColumns(const Q &q, double tolerance) {
+template <class Q> void ExpectOrthonormalColumns(const Q& q, double tolerance) {
   for (numcxx::size_type i = 0; i < q.extent(1); ++i)
     for (numcxx::size_type j = 0; j < q.extent(1); ++j) {
       typename Q::value_type value{};
       for (numcxx::size_type k = 0; k < q.extent(0); ++k)
         value += numcxx::detail::cholesky_conjugate(q(k, i)) * q(k, j);
-      EXPECT_NEAR(std::abs(value - (i == j ? typename Q::value_type{1}
-                                           : typename Q::value_type{})),
-                  0.0, tolerance);
+      EXPECT_NEAR(std::abs(value - (i == j ? typename Q::value_type{1} : typename Q::value_type{})), 0.0, tolerance);
     }
 }
 
@@ -57,8 +54,7 @@ TEST(LinalgQRTest, TallMatrixReducedAndComplete) {
   ExpectQRReconstruction(a, q_reduced, r_reduced);
   ExpectOrthonormalColumns(q_reduced, 1e-12);
 
-  const auto [q_complete, r_complete] =
-      numcxx::linalg::qr_complete(a);
+  const auto [q_complete, r_complete] = numcxx::linalg::qr_complete(a);
   EXPECT_EQ(q_complete.extent(0), 4);
   EXPECT_EQ(q_complete.extent(1), 4);
   EXPECT_EQ(r_complete.extent(0), 4);
@@ -81,8 +77,7 @@ TEST(LinalgQRTest, WideMatrixReducedFactorization) {
   ExpectQRReconstruction(a, q, r);
   ExpectOrthonormalColumns(q, 1e-12);
 
-  const auto [q_complete, r_complete] =
-      numcxx::linalg::qr_complete(a);
+  const auto [q_complete, r_complete] = numcxx::linalg::qr_complete(a);
   EXPECT_EQ(q_complete.extent(0), 2);
   EXPECT_EQ(q_complete.extent(1), 2);
   EXPECT_EQ(r_complete.extent(0), 2);
@@ -112,8 +107,7 @@ TEST(LinalgQRTest, QRROnlyReturnsR) {
 }
 
 TEST(LinalgQRTest, ColumnMajorInput) {
-  using matrix = numcxx::ndarray<double, numcxx::dextents<2>,
-                                 numcxx::layout_left>;
+  using matrix = numcxx::ndarray<double, numcxx::dextents<2>, numcxx::layout_left>;
   matrix a(3, 2);
   a(0, 0) = 1.0;
   a(0, 1) = 4.0;
@@ -136,8 +130,7 @@ TEST(LinalgQRTest, StridedAndReversedGsliceViews) {
   const auto [q_strided, r_strided] = numcxx::linalg::qr(strided);
   ExpectQRReconstruction(strided, q_strided, r_strided);
 
-  const auto reversed =
-      source(numcxx::slice({}, {}, -1), numcxx::full_extent);
+  const auto reversed = source(numcxx::slice({}, {}, -1), numcxx::full_extent);
   const auto [q_reversed, r_reversed] = numcxx::linalg::qr(reversed);
   ExpectQRReconstruction(reversed, q_reversed, r_reversed);
 }
@@ -234,8 +227,7 @@ TEST(LinalgQRTest, EmptyDimensionsHaveExpectedShapes) {
   EXPECT_EQ(r_rows.extent(0), 0);
   EXPECT_EQ(r_rows.extent(1), 3);
 
-  const auto [q_complete_rows, r_complete_rows] =
-      numcxx::linalg::qr_complete(no_rows);
+  const auto [q_complete_rows, r_complete_rows] = numcxx::linalg::qr_complete(no_rows);
   EXPECT_EQ(q_complete_rows.extent(0), 0);
   EXPECT_EQ(q_complete_rows.extent(1), 0);
   EXPECT_EQ(r_complete_rows.extent(0), 0);

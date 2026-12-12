@@ -150,8 +150,7 @@ TEST(LinalgMatmulTest, ColumnMajorOperands) {
   EXPECT_FLOAT_EQ(C(1, 1), 154);
 }
 
-template <class Complex>
-void check_complex_matmul() {
+template <class Complex> void check_complex_matmul() {
   numcxx::ndarray<Complex, numcxx::dextents<2>, numcxx::layout_right> A(2, 2);
   numcxx::ndarray<Complex, numcxx::dextents<2>, numcxx::layout_left> B(2, 2);
 
@@ -171,13 +170,9 @@ void check_complex_matmul() {
   EXPECT_EQ(C(1, 1), (Complex(2, -2)));
 }
 
-TEST(LinalgMatmulTest, ComplexFloat) {
-  check_complex_matmul<std::complex<float>>();
-}
+TEST(LinalgMatmulTest, ComplexFloat) { check_complex_matmul<std::complex<float>>(); }
 
-TEST(LinalgMatmulTest, ComplexDouble) {
-  check_complex_matmul<std::complex<double>>();
-}
+TEST(LinalgMatmulTest, ComplexDouble) { check_complex_matmul<std::complex<double>>(); }
 
 TEST(LinalgMatmulTest, MixedRealAndComplexOperands) {
   numcxx::dmat A(1, 2);
@@ -188,8 +183,7 @@ TEST(LinalgMatmulTest, MixedRealAndComplexOperands) {
   B(1, 0) = {2.0f, -1.0f};
 
   const auto C = numcxx::linalg::matmul(A, B);
-  static_assert(std::is_same_v<typename decltype(C)::value_type,
-                               std::complex<double>>);
+  static_assert(std::is_same_v<typename decltype(C)::value_type, std::complex<double>>);
   EXPECT_EQ(C(0, 0), (std::complex<double>(8.0, -1.0)));
 }
 
@@ -202,8 +196,7 @@ TEST(LinalgMatmulTest, MixedRealAndComplexDot) {
   real_values(1) = 3.0;
 
   const auto scalar = numcxx::linalg::dot(complex_values, real_values);
-  static_assert(
-      std::is_same_v<std::remove_cv_t<decltype(scalar)>, std::complex<double>>);
+  static_assert(std::is_same_v<std::remove_cv_t<decltype(scalar)>, std::complex<double>>);
   EXPECT_EQ(scalar, (std::complex<double>(8.0, -1.0)));
 
   numcxx::cx_fmat matrix(1, 2);
@@ -250,8 +243,7 @@ TEST(LinalgMatmulTest, SliceOperands) {
   EXPECT_DOUBLE_EQ(C(1, 0), 139);
   EXPECT_DOUBLE_EQ(C(1, 1), 154);
 
-  auto strided = strided_source(
-      numcxx::slice(), numcxx::slice(std::nullopt, std::nullopt, 2));
+  auto strided = strided_source(numcxx::slice(), numcxx::slice(std::nullopt, std::nullopt, 2));
   auto D = numcxx::linalg::matmul(strided, B);
   EXPECT_DOUBLE_EQ(D(0, 0), 58);
   EXPECT_DOUBLE_EQ(D(0, 1), 64);

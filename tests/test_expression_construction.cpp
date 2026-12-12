@@ -42,12 +42,10 @@ TEST(NdarrayExpressionConstructionTest, AssignmentAndShapeValidation) {
 
   numcxx::dmat22 static_source = {{1, 2}, {3, 4}};
   numcxx::dmat33 static_target;
-  EXPECT_THROW((static_target = static_source + static_source),
-               std::invalid_argument);
+  EXPECT_THROW((static_target = static_source + static_source), std::invalid_argument);
 
   numcxx::dmat dynamic_source = {{1, 2}, {3, 4}};
-  EXPECT_THROW((numcxx::dmat33(dynamic_source + dynamic_source)),
-               std::invalid_argument);
+  EXPECT_THROW((numcxx::dmat33(dynamic_source + dynamic_source)), std::invalid_argument);
 }
 
 TEST(NdarrayExpressionConstructionTest, ConvertsElementTypesAndCopiesArrays) {

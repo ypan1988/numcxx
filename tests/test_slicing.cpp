@@ -29,10 +29,7 @@ static_assert(!slice_specifier<std::pair<double, double>>);
 
 class SlicingTest : public ::testing::Test {
 protected:
-  dmat a{{0, 1, 2, 3, 4},
-         {5, 6, 7, 8, 9},
-         {10, 11, 12, 13, 14},
-         {15, 16, 17, 18, 19}};
+  dmat a{{0, 1, 2, 3, 4}, {5, 6, 7, 8, 9}, {10, 11, 12, 13, 14}, {15, 16, 17, 18, 19}};
 };
 
 // ----------------------------------------------------------------------------
@@ -250,7 +247,7 @@ TEST_F(SlicingTest, ReverseColumnsLinearAccess) {
   v.flat(0) = 40;
   EXPECT_EQ(a(0, 4), 40);
 
-  const auto &const_view = v;
+  const auto& const_view = v;
   EXPECT_EQ(const_view.flat(0), 40);
 }
 
@@ -266,7 +263,7 @@ TEST_F(SlicingTest, ReverseViewMaskUsesLogicalOffsets) {
   EXPECT_EQ(selected[4], 19);
   EXPECT_EQ(selected[8], 15);
 
-  const auto &const_view = v;
+  const auto& const_view = v;
   auto const_selected = const_view[v > 10];
   EXPECT_EQ(const_selected[0], 14);
   EXPECT_EQ(const_selected[8], 15);
@@ -301,5 +298,4 @@ TEST_F(SlicingTest, ReverseViewOffsetsMapThroughView) {
   // 2. Verify write-through: modifying selected(0, 0) affects a(0, 4).
   selected(0, 0) = 104;
   EXPECT_EQ(a(0, 4), 104);
-
 }

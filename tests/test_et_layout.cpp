@@ -88,19 +88,18 @@ TEST(NdarrayETLayoutTest, FlatAccessIsMutableAndLayoutIndependent) {
   A(1, 0) = 3;
   A(1, 1) = 4;
 
-  static_assert(std::is_same_v<decltype(A.flat(0)), int &>);
+  static_assert(std::is_same_v<decltype(A.flat(0)), int&>);
   A.flat(1) = 20;
   EXPECT_EQ(A(0, 1), 20);
   EXPECT_EQ(A.flat(2), 3);
-  static_assert(std::is_same_v<decltype(A.flat_unchecked(0)), int &>);
+  static_assert(std::is_same_v<decltype(A.flat_unchecked(0)), int&>);
   A.flat_unchecked(2) = 30;
   EXPECT_EQ(A(1, 0), 30);
   EXPECT_EQ(A.flat(2), A.flat_unchecked(2));
 
-  const auto &const_A = A;
-  static_assert(std::is_same_v<decltype(const_A.flat(0)), const int &>);
-  static_assert(
-      std::is_same_v<decltype(const_A.flat_unchecked(0)), const int &>);
+  const auto& const_A = A;
+  static_assert(std::is_same_v<decltype(const_A.flat(0)), const int&>);
+  static_assert(std::is_same_v<decltype(const_A.flat_unchecked(0)), const int&>);
   EXPECT_EQ(const_A.flat(1), 20);
   EXPECT_EQ(const_A.flat_unchecked(2), 30);
 }
@@ -167,8 +166,7 @@ TEST(NdarrayETLayoutTest, GsliceViewFlatUsesDefaultOrderForReversedStrides) {
 
   auto view = A(numcxx::slice({}, {}, -1), numcxx::slice(0, 5, 2));
   for (numcxx::size_type i = 0; i < view.size(); ++i) {
-    const auto index =
-        numcxx::unravel_index<numcxx::default_layout>(i, view.extents());
+    const auto index = numcxx::unravel_index<numcxx::default_layout>(i, view.extents());
     EXPECT_EQ(view.flat(i), view(index[0], index[1]));
     EXPECT_EQ(view.flat_unchecked(i), view.flat(i));
     view.flat(i) = static_cast<int>(100 + i);

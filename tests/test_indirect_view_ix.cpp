@@ -32,7 +32,7 @@ TEST(IndirectViewIxTest, MixedScalarAndDiscrete) {
 
 TEST(IndirectViewIxTest, NegativeStepSliceBeforeDiscrete) {
   imat a = {{1, 2, 3}, {4, 5, 6}};
-  auto reversed = a(full_extent, slice({}, {}, -1)); // Reversed columns: [[3, 2, 1], [6, 5, 4]]
+  auto reversed = a(full_extent, slice({}, {}, -1));           // Reversed columns: [[3, 2, 1], [6, 5, 4]]
   auto selected = reversed[indirect(full_extent, uvec{0, 1})]; // Columns 0, 1 of reversed view -> original columns 2, 1
   EXPECT_EQ(selected.extent(0), 2);
   EXPECT_EQ(selected.extent(1), 2);
@@ -187,8 +187,7 @@ TEST(IndirectViewIxTest, ParenAndBracketEquivalence) {
   auto v2 = a[indirect(full_extent, uvec{0, 2})];
 
   // 3. Types must be identical
-  static_assert(std::is_same_v<decltype(v1), decltype(v2)>,
-                "operator() and operator[] must return the same type");
+  static_assert(std::is_same_v<decltype(v1), decltype(v2)>, "operator() and operator[] must return the same type");
 
   // 4. Values must be identical
   EXPECT_EQ(v1.extent(0), 2);
@@ -266,8 +265,7 @@ TEST(IndirectViewIxTest, ParenAndBracketEquivalenceConst) {
   auto v2 = a[indirect(full_extent, uvec{0, 2})];
 
   static_assert(std::is_same_v<decltype(v1), decltype(v2)>);
-  static_assert(std::is_const_v<
-                std::remove_reference_t<decltype(v1(0, 0))>>);
+  static_assert(std::is_const_v<std::remove_reference_t<decltype(v1(0, 0))>>);
 
   EXPECT_EQ(v1(0, 0), v2(0, 0));
   EXPECT_EQ(v1(1, 1), v2(1, 1));

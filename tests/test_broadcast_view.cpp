@@ -1,11 +1,11 @@
 #include "numcxx.h"
 
-#include <gtest/gtest.h>
 #include <array>
+#include <gtest/gtest.h>
 #include <type_traits>
 
 template <class T>
-concept has_broadcast_subscript = requires(const T &view) { view[0]; };
+concept has_broadcast_subscript = requires(const T& view) { view[0]; };
 
 TEST(BroadcastViewTest, ExplicitBroadcastSupportsElementwiseExpressions) {
   numcxx::dmat a(3, 4);
@@ -17,12 +17,10 @@ TEST(BroadcastViewTest, ExplicitBroadcastSupportsElementwiseExpressions) {
   b(2, 0) = 30.0;
 
   const auto b2 = b.broadcast_to(3, 4);
-  static_assert(std::is_same_v<std::remove_cv_t<decltype(b2)>,
-                               numcxx::broadcast_view<double, 2>>);
-  static_assert(std::is_same_v<decltype(b2(0, 0)), const double &>);
+  static_assert(std::is_same_v<std::remove_cv_t<decltype(b2)>, numcxx::broadcast_view<double, 2>>);
+  static_assert(std::is_same_v<decltype(b2(0, 0)), const double&>);
   static_assert(!has_broadcast_subscript<decltype(b2)>);
-  static_assert(!std::is_convertible_v<
-                decltype(b2), numcxx::ndarray<double, numcxx::dextents<2>>>);
+  static_assert(!std::is_convertible_v<decltype(b2), numcxx::ndarray<double, numcxx::dextents<2>>>);
   EXPECT_EQ(b2.extent(0), 3);
   EXPECT_EQ(b2.extent(1), 4);
   EXPECT_FALSE(b2.is_unique());
@@ -70,9 +68,7 @@ TEST(BroadcastViewTest, PreservesLogicalFlatOrderAcrossSourceLayouts) {
 }
 
 TEST(BroadcastViewTest, SupportsNonContiguousSliceSource) {
-  numcxx::dmat source{{0, 1, 2, 3},
-                      {4, 5, 6, 7},
-                      {8, 9, 10, 11}};
+  numcxx::dmat source{{0, 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 10, 11}};
   const auto slice = source(numcxx::full_extent, std::pair{1, 2});
   const auto view = slice.broadcast_to(3, 4);
 
@@ -89,8 +85,7 @@ TEST(BroadcastViewTest, RejectsIncompatibleShapesAndReversedSlices) {
   EXPECT_THROW((void)source.broadcast_to(3), std::invalid_argument);
   EXPECT_THROW((void)source.broadcast_to(-1, 2), std::invalid_argument);
 
-  const auto reversed =
-      source(numcxx::slice({}, {}, -1), numcxx::full_extent);
+  const auto reversed = source(numcxx::slice({}, {}, -1), numcxx::full_extent);
   EXPECT_THROW((void)reversed.broadcast_to(3, 2), std::invalid_argument);
   const auto materialized = reversed.eval();
   EXPECT_EQ(materialized(0, 0), source(2, 0));
@@ -139,8 +134,7 @@ TEST(BroadcastViewTest, SupportsMultipleBroadcastAxesAndRankExtension) {
     source(i, 0, 0) = static_cast<int>(i + 1);
   const auto expanded = source.broadcast_to(3, 4, 5);
   for (numcxx::size_type i = 0; i < expanded.size(); ++i) {
-    const auto indices =
-        numcxx::unravel_index<numcxx::default_layout>(i, expanded.extents());
+    const auto indices = numcxx::unravel_index<numcxx::default_layout>(i, expanded.extents());
     EXPECT_EQ(expanded.flat(i), source(indices[0], 0, 0));
   }
 
@@ -165,7 +159,7 @@ TEST(BroadcastViewTest, ErrorReportsIncompatibleDimensionAndExtents) {
   try {
     (void)source.broadcast_to(3, 4, 5);
     FAIL() << "Expected invalid_argument";
-  } catch (const std::invalid_argument &error) {
+  } catch (const std::invalid_argument& error) {
     const std::string message = error.what();
     EXPECT_NE(message.find("dimension 1"), std::string::npos);
     EXPECT_NE(message.find("source 2"), std::string::npos);

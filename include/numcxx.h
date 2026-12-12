@@ -208,26 +208,26 @@ inline void throw_exception(const std::string& msg) {
 //===----------------------------------------------------------------------===//
 // Internal: abstract the backend for mdspan, submdspan, mdarray, and linalg.
 #ifdef NUMCXX_KOKKOS_MDSPAN_BACKEND
+using Kokkos::default_accessor;
 using Kokkos::dextents;
 using Kokkos::extents;
 using Kokkos::full_extent;
 using Kokkos::full_extent_t;
 using Kokkos::layout_left;
 using Kokkos::layout_right;
-using Kokkos::default_accessor;
 using Kokkos::mdspan;
 using Kokkos::strided_slice;
 using Kokkos::submdspan;
 using Kokkos::Experimental::mdarray;
 namespace linalg = Kokkos::Experimental::linalg;
 #else
+using std::default_accessor;
 using std::dextents;
 using std::extents;
 using std::full_extent;
 using std::full_extent_t;
 using std::layout_left;
 using std::layout_right;
-using std::default_accessor;
 using std::mdarray;
 using std::mdspan;
 using std::strided_slice;
@@ -1552,8 +1552,7 @@ auto make_indirect_view(MdSpan&& src, std::vector<size_type> indices, size_type 
     reverse_dims[target_axis] = false;
   }
   return view_type(src.data_handle(), extents_type(view_extents),
-                   accessor_type(std::move(indices), target_axis, source_extents, view_extents, strides),
-                   reverse_dims);
+                   accessor_type(std::move(indices), target_axis, source_extents, view_extents, strides), reverse_dims);
 }
 
 template <class MdSpan, size_type Rank>
@@ -2636,10 +2635,9 @@ auto make_indirect_view_from_base(BaseView&& base_view, std::vector<size_type> i
     reverse_dims[NewTargetAxis] = false;
   }
 
-  return view_type(
-      base_view.data_handle(), extents_type(view_extents),
-      accessor_type(std::move(indices_vec), NewTargetAxis, source_extents, view_extents, strides),
-      reverse_dims);
+  return view_type(base_view.data_handle(), extents_type(view_extents),
+                   accessor_type(std::move(indices_vec), NewTargetAxis, source_extents, view_extents, strides),
+                   reverse_dims);
 }
 
 template <std::size_t Rank, typename MdSpan, typename... Args>

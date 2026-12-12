@@ -1,5 +1,5 @@
-#include <gtest/gtest.h>
 #include "numcxx.h"
+#include <gtest/gtest.h>
 
 #include <array>
 #include <cmath>
@@ -8,15 +8,13 @@
 
 namespace {
 
-template <class Left, class Right>
-void expect_same_flat(const Left &left, const Right &right) {
+template <class Left, class Right> void expect_same_flat(const Left& left, const Right& right) {
   ASSERT_EQ(left.size(), right.size());
   for (numcxx::size_type i = 0; i < left.size(); ++i)
     EXPECT_EQ(left.flat(i), right.flat(i));
 }
 
-template <class Array>
-void fill_matrix(Array &array) {
+template <class Array> void fill_matrix(Array& array) {
   array(0, 0) = 1;
   array(0, 1) = 2;
   array(0, 2) = 2;
@@ -166,8 +164,7 @@ TEST(NdarrayReductionTest, AnyAllAxisReduction) {
   values(1, 2) = 0;
 
   auto any0 = values.any(0);
-  static_assert(std::is_same_v<typename decltype(any0)::value_type,
-                               unsigned char>);
+  static_assert(std::is_same_v<typename decltype(any0)::value_type, unsigned char>);
   EXPECT_EQ(any0.extent(0), 3);
   EXPECT_EQ(any0(0), 0);
   EXPECT_EQ(any0(1), 0);

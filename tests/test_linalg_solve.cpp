@@ -87,8 +87,7 @@ TEST(LinalgSolveTest, MultipleRightHandSides) {
 }
 
 TEST(LinalgSolveTest, ColumnMajorMultipleRightHandSides) {
-  using matrix = numcxx::ndarray<double, numcxx::dextents<2>,
-                                 numcxx::layout_left>;
+  using matrix = numcxx::ndarray<double, numcxx::dextents<2>, numcxx::layout_left>;
   matrix a(2, 2);
   matrix b(2, 2);
   a(0, 0) = 3.0;

@@ -23,8 +23,7 @@ TEST(MaskViewConstructionTest, FromNdarrayWithBoolExpr) {
 }
 
 TEST(MaskViewConstructionTest, FromNdarrayWithComplexBoolExpr) {
-  numcxx::ivec arr =
-      numcxx::arange<int>(0, 20, 2); // [0,2,4,6,8,10,12,14,16,18]
+  numcxx::ivec arr = numcxx::arange<int>(0, 20, 2); // [0,2,4,6,8,10,12,14,16,18]
 
   // Complex boolean expression
   auto mask = (arr > 5) && (arr < 14);
@@ -327,8 +326,7 @@ TEST(NdarrayIndirectTest, WriteThroughView) {
 TEST(NdarrayIndirectTest, ConstCorrectness) {
   const numcxx::imat a = {{0, 1}, {2, 3}};
   auto view = a[numcxx::indirect(numcxx::uvec{0})];
-  static_assert(
-      std::is_const_v<typename std::decay_t<decltype(view)>::element_type>);
+  static_assert(std::is_const_v<typename std::decay_t<decltype(view)>::element_type>);
 }
 
 TEST(NdarrayIndirectTest, IndexArrayAndGsliceSource) {
@@ -337,7 +335,8 @@ TEST(NdarrayIndirectTest, IndexArrayAndGsliceSource) {
   rows[0] = 0;
   rows[1] = 2;
   auto view = a[numcxx::indirect(rows)];
-  static_assert(std::is_same_v<decltype(view), numcxx::indirect_view<numcxx::index_type, numcxx::dextents<2>>>, "view type");
+  static_assert(std::is_same_v<decltype(view), numcxx::indirect_view<numcxx::index_type, numcxx::dextents<2>>>,
+                "view type");
   static_assert(std::is_same_v<decltype(view(1, 1)), numcxx::index_type&>, "element type");
   numcxx::index_type val = view(1, 1);
   EXPECT_EQ(val, 5);
