@@ -18,6 +18,8 @@ project (
     LANGUAGES CXX
 )
 
+include(GNUInstallDirs)
+
 # ------------------------------------------------------------
 # Options
 # ------------------------------------------------------------
@@ -109,16 +111,20 @@ add_library(numcxx::numcxx ALIAS numcxx)
 target_include_directories(numcxx
     INTERFACE
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/third_party/mdspan/include>
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/third_party/stdblas/include>
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/third_party/stdblas/include/experimental>
-        $<INSTALL_INTERFACE:include>
-        $<INSTALL_INTERFACE:include/third_party/mdspan/include>
-        $<INSTALL_INTERFACE:include/third_party/stdblas/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/numcxx_deps/mdspan>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/numcxx_deps/stdblas>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/numcxx_deps/mdspan>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/numcxx_deps/stdblas>
 )
 
 target_compile_features(numcxx INTERFACE cxx_std_20)
 target_link_libraries(numcxx INTERFACE numcxx::blas)
+
+install(
+    DIRECTORY include/
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
 
 # ------------------------------------------------------------
 # Demo executable
