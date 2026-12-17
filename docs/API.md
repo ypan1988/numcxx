@@ -275,10 +275,14 @@ Provides three ways to access individual elements: multidimensional indexing, ph
 - Fancy indexing selects elements using discrete indices, or combines discrete indices with basic slicing.
 - Use `ix(...)` to specify the selection:
   - an integer selects one element and removes that dimension;
-  - an index vector selects elements at the specified indices and retains that dimension;
+  - one or more index vectors select elements at the specified indices and retain those dimensions;
   - a `slice` selects a range and retains that dimension;
   - `full_extent` selects the whole dimension.
 - Indices in an index vector are selected in the order given.
+- Multiple index vectors use outer indexing: every selected position on one axis
+  is combined with every selected position on the other indexed axes.
+- Missing trailing selectors default to `full_extent`. Indexing an indirect view
+  again composes the selection relative to that view's logical coordinates.
 - The selection can be passed directly to `()`, or packaged in `ix(...)` and passed to `[]`.
 
 <br><br>
@@ -293,6 +297,7 @@ Provides three ways to access individual elements: multidimensional indexing, ph
       auto rows  = A(indices, full_extent);
       auto cols  = A(full_extent, indices);
       auto mixed = A(indices, slice(1, 4));
+      auto block = A(uvec{0, 2}, uvec{1, 3});
 
 <br><br>
 
@@ -304,6 +309,11 @@ Provides three ways to access individual elements: multidimensional indexing, ph
   which is equivalent to:
 
       auto rows = A(indices, full_extent);
+
+- Multiple index vectors form a Cartesian product, so `block` has shape
+      `(2, 2)`. A later selection such as
+      `auto refined = block(uvec{1}, full_extent);` is relative to `block` and does
+      not change it.
 
 <a id="mask-view-def"></a>
 ### Mask indexing

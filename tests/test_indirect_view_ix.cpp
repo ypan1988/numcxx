@@ -15,6 +15,119 @@ TEST(IndirectViewIxTest, BasicAxis1Selection) {
   EXPECT_EQ(cols(1, 1), 6);
 }
 
+TEST(IndirectViewIxTest, MultipleAxesUseOuterIndexing) {
+  imat a = {{0, 1, 2, 3, 4}, {10, 11, 12, 13, 14}, {20, 21, 22, 23, 24}, {30, 31, 32, 33, 34}};
+  uvec rows = {3, 1};
+  uvec cols = {4, 0, 2};
+
+  auto selected = a(rows, cols);
+  EXPECT_EQ(selected.rank(), 2);
+  EXPECT_EQ(selected.extent(0), 2);
+  EXPECT_EQ(selected.extent(1), 3);
+  EXPECT_EQ(selected(0, 0), 34);
+  EXPECT_EQ(selected(0, 1), 30);
+  EXPECT_EQ(selected(0, 2), 32);
+  EXPECT_EQ(selected(1, 0), 14);
+  EXPECT_EQ(selected(1, 1), 10);
+  EXPECT_EQ(selected(1, 2), 12);
+  EXPECT_EQ(selected.flat_unchecked(0), 34);
+  EXPECT_EQ((selected + 1).flat_unchecked(0), 35);
+  auto packaged = a[indirect(rows, cols)];
+  static_assert(std::is_same_v<decltype(packaged), decltype(selected)>);
+  EXPECT_EQ(packaged(0, 0), 34);
+  EXPECT_EQ(packaged(1, 2), 12);
+
+  selected(1, 2) = 120;
+  EXPECT_EQ(a(1, 2), 120);
+
+  ndarray<int, dextents<2>, layout_left> column_major(2, 3);
+  for (size_type i = 0; i < 2; ++i)
+    for (size_type j = 0; j < 3; ++j)
+      column_major(i, j) = static_cast<int>(10 * i + j);
+  auto selected_column_major = column_major(uvec{1, 0}, uvec{2, 0});
+  EXPECT_EQ(selected_column_major(0, 0), 12);
+  EXPECT_EQ(selected_column_major(1, 1), 0);
+  EXPECT_EQ(selected_column_major.flat_unchecked(0), 12);
+  EXPECT_EQ(selected_column_major.flat_unchecked(3), 0);
+}
+
+TEST(IndirectViewIxTest, AllAxesAndEmptyAndRepeatedIndices) {
+  ndarray<int, dextents<3>> cube(2, 3, 4);
+  for (size_type i = 0; i < 2; ++i)
+    for (size_type j = 0; j < 3; ++j)
+      for (size_type k = 0; k < 4; ++k)
+        cube(i, j, k) = static_cast<int>(100 * i + 10 * j + k);
+
+  auto all_axes = cube(uvec{1, 0}, uvec{2, 0}, uvec{3, 1});
+  EXPECT_EQ(all_axes.extent(0), 2);
+  EXPECT_EQ(all_axes.extent(1), 2);
+  EXPECT_EQ(all_axes.extent(2), 2);
+  EXPECT_EQ(all_axes(0, 0, 0), 123);
+  EXPECT_EQ(all_axes(1, 1, 1), 1);
+
+  auto repeated = cube(uvec{1, 1}, full_extent, uvec{2, 2});
+  EXPECT_EQ(repeated.extent(0), 2);
+  EXPECT_EQ(repeated.extent(2), 2);
+  EXPECT_EQ(repeated(0, 1, 0), repeated(1, 1, 1));
+
+  auto empty = cube(uvec{}, full_extent, full_extent);
+  EXPECT_EQ(empty.extent(0), 0);
+  EXPECT_EQ(empty.size(), 0);
+}
+
+TEST(IndirectViewIxTest, NestedIndirectSelectionsComposeAndPreserveParents) {
+  imat a(10, 10);
+  for (size_type i = 0; i < 10; ++i)
+    for (size_type j = 0; j < 10; ++j)
+      a(i, j) = static_cast<int>(10 * i + j);
+
+  auto rows = a(uvec{3, 5, 8});
+  auto rows_and_cols = rows(full_extent, uvec{2, 5, 7});
+  auto refined = rows_and_cols(uvec{1, 2}, full_extent);
+
+  EXPECT_EQ(rows(0, 0), 30);
+  EXPECT_EQ(rows_and_cols(0, 0), 32);
+  EXPECT_EQ(rows_and_cols(2, 2), 87);
+  EXPECT_EQ(refined.extent(0), 2);
+  EXPECT_EQ(refined.extent(1), 3);
+  EXPECT_EQ(refined(0, 0), 52);
+  EXPECT_EQ(refined(0, 1), 55);
+  EXPECT_EQ(refined(1, 2), 87);
+  auto packaged_refined = rows_and_cols[indirect(uvec{1, 2})];
+  EXPECT_EQ(packaged_refined(0, 0), 52);
+  EXPECT_EQ(packaged_refined(1, 2), 87);
+
+  auto selected_row = rows_and_cols(1, uvec{0, 2});
+  EXPECT_EQ(selected_row.rank(), 1);
+  EXPECT_EQ(selected_row(0), 52);
+  EXPECT_EQ(selected_row(1), 57);
+  selected_row(1) = 570;
+  EXPECT_EQ(a(5, 7), 570);
+}
+
+TEST(IndirectViewIxTest, RegularSliceComposesAfterIndirectSelection) {
+  imat a(3, 7);
+  for (size_type i = 0; i < 3; ++i)
+    for (size_type j = 0; j < 7; ++j)
+      a(i, j) = static_cast<int>(10 * i + j);
+
+  auto selected_rows = a(uvec{2, 0});
+  auto sliced = selected_rows(full_extent, slice(1, 7, 2));
+  EXPECT_EQ(sliced.extent(0), 2);
+  EXPECT_EQ(sliced.extent(1), 3);
+  EXPECT_EQ(sliced(0, 0), 21);
+  EXPECT_EQ(sliced(0, 2), 25);
+  EXPECT_EQ(sliced(1, 1), 3);
+
+  auto reversed = a(full_extent, slice({}, {}, -1));
+  auto indirect_rows = reversed(uvec{2, 0}, full_extent);
+  auto nested_slice = indirect_rows(full_extent, slice(0, 2));
+  EXPECT_EQ(nested_slice(0, 0), 26);
+  EXPECT_EQ(nested_slice(0, 1), 25);
+  EXPECT_EQ(nested_slice(1, 0), 6);
+  EXPECT_EQ(nested_slice(1, 1), 5);
+}
+
 TEST(IndirectViewIxTest, MixedScalarAndDiscrete) {
   imat a = {{1, 2, 3}, {4, 5, 6}};
   auto col0 = a[indirect(0, uvec{0, 2})]; // Result shape should be (2,)
@@ -301,4 +414,27 @@ TEST(IndirectViewIxTest, StructuralConsistencyAndReversalState) {
   EXPECT_EQ(evaluated(0, 1), 6);
   EXPECT_EQ(evaluated(1, 0), 1);
   EXPECT_EQ(evaluated(1, 1), 3);
+
+  const auto& const_v_rev = v_rev;
+  const auto const_mdspan = const_v_rev.to_mdspan();
+  EXPECT_EQ(const_mdspan(0, 0), 4);
+  EXPECT_EQ(const_mdspan(1, 1), 3);
+
+  auto mdspan = v_rev.to_mdspan();
+  EXPECT_EQ(mdspan(0, 0), 4);
+  EXPECT_EQ(mdspan(0, 1), 6);
+  EXPECT_EQ(mdspan(1, 0), 1);
+  EXPECT_EQ(mdspan(1, 1), 3);
+  EXPECT_EQ(mdspan.accessor().access(mdspan.data_handle(), 0), 4);
+  EXPECT_EQ((v_rev + 1).flat_unchecked(0), 5);
+  mdspan(0, 0) = 40;
+  EXPECT_EQ(a(1, 0), 40);
+  a(1, 0) = 4;
+
+  const auto reversed_cols = a(full_extent, slice({}, {}, -1))(uvec{0, 1}, full_extent);
+  const auto reversed_mdspan = reversed_cols.to_mdspan();
+  EXPECT_EQ(reversed_mdspan(0, 0), 3);
+  EXPECT_EQ(reversed_mdspan(0, 2), 1);
+  EXPECT_EQ(reversed_mdspan(1, 0), 6);
+  EXPECT_EQ(reversed_mdspan(1, 2), 4);
 }
