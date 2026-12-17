@@ -1,51 +1,5 @@
 @PACKAGE_INIT@
 
-include(CMakeFindDependencyMacro)
-
-if(WIN32)
-    set_and_check(_numcxx_openblas_include_dir
-        "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@/numcxx_deps/openblas"
-    )
-    set_and_check(_numcxx_openblas_dll
-        "@PACKAGE_CMAKE_INSTALL_BINDIR@/libopenblas.dll"
-    )
-    if(MSVC)
-        set_and_check(_numcxx_openblas_implib
-            "@PACKAGE_CMAKE_INSTALL_LIBDIR@/libopenblas.lib"
-        )
-    else()
-        set_and_check(_numcxx_openblas_implib
-            "@PACKAGE_CMAKE_INSTALL_LIBDIR@/libopenblas.dll.a"
-        )
-    endif()
-
-    if(NOT TARGET numcxx::blas)
-        add_library(numcxx::blas SHARED IMPORTED)
-        set_target_properties(numcxx::blas PROPERTIES
-            IMPORTED_IMPLIB "${_numcxx_openblas_implib}"
-            IMPORTED_LOCATION "${_numcxx_openblas_dll}"
-            INTERFACE_INCLUDE_DIRECTORIES "${_numcxx_openblas_include_dir}"
-        )
-    endif()
-elseif(APPLE)
-    find_library(_numcxx_accelerate Accelerate REQUIRED)
-    if(NOT TARGET numcxx::blas)
-        add_library(numcxx::blas INTERFACE IMPORTED)
-        set_property(TARGET numcxx::blas PROPERTY
-            INTERFACE_LINK_LIBRARIES "${_numcxx_accelerate}"
-        )
-    endif()
-else()
-    find_dependency(PkgConfig)
-    pkg_check_modules(OPENBLAS REQUIRED IMPORTED_TARGET openblas)
-    if(NOT TARGET numcxx::blas)
-        add_library(numcxx::blas INTERFACE IMPORTED)
-        set_property(TARGET numcxx::blas PROPERTY
-            INTERFACE_LINK_LIBRARIES PkgConfig::OPENBLAS
-        )
-    endif()
-endif()
-
 include("${CMAKE_CURRENT_LIST_DIR}/numcxxTargets.cmake")
 
 check_required_components(numcxx)

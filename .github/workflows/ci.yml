@@ -25,13 +25,13 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
       run: |
         sudo apt-get update
-        sudo apt-get install -y libopenblas-dev pkg-config ninja-build
+        sudo apt-get install -y ninja-build
 
     - name: Install dependencies (macOS)
       if: matrix.os == 'macos-latest'
       run: |
         brew update
-        brew install pkg-config ninja
+        brew install ninja
 
     - name: Configure CMake
       shell: bash
