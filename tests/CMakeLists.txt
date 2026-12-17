@@ -50,5 +50,5 @@ foreach(TEST_TARGET IN LISTS TEST_TARGETS)
     copy_runtime_dlls(${TEST_TARGET})
 
     include(GoogleTest)
-    gtest_discover_tests(${TEST_TARGET})
+    gtest_discover_tests(${TEST_TARGET} DISCOVERY_TIMEOUT 30)
 endforeach()
