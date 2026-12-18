@@ -31,6 +31,10 @@ set(TEST_TARGETS
     test_et_unary_op
     test_et_layout
     test_random
+    test_linalg_matmul
+    test_linalg_solve
+    test_linalg_cholesky
+    test_linalg_qr
     test_indirect_view_ix
 )
 
@@ -42,6 +46,8 @@ foreach(TEST_TARGET IN LISTS TEST_TARGETS)
             numcxx::numcxx
             GTest::gtest_main
     )
+
+    copy_runtime_dlls(${TEST_TARGET})
 
     include(GoogleTest)
     gtest_discover_tests(${TEST_TARGET} DISCOVERY_TIMEOUT 30)

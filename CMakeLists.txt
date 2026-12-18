@@ -57,6 +57,57 @@ if (NUMCXX_ENABLE_COVERAGE)
 endif()
 
 # ------------------------------------------------------------
+# Find OpenBLAS - cross-platform support
+# ------------------------------------------------------------
+if(WIN32)
+    # Windows uses precompiled OpenBLAS
+    set(OPENBLAS_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/third_party/openblas)
+    set(OPENBLAS_INCLUDE_DIR ${OPENBLAS_ROOT}/include)
+    set(OPENBLAS_LIBRARY_DIR ${OPENBLAS_ROOT}/lib)
+    set(OPENBLAS_BIN_DIR ${OPENBLAS_ROOT}/bin)
+    if(MSVC)
+        set(OPENBLAS_IMPLIB ${OPENBLAS_LIBRARY_DIR}/libopenblas.lib)
+    else()
+        set(OPENBLAS_IMPLIB ${OPENBLAS_LIBRARY_DIR}/libopenblas.dll.a)
+    endif()
+
+    add_library(numcxx::blas SHARED IMPORTED)
+    set_target_properties(numcxx::blas PROPERTIES
+        IMPORTED_IMPLIB   "${OPENBLAS_IMPLIB}"
+        IMPORTED_LOCATION  "${OPENBLAS_BIN_DIR}/libopenblas.dll"
+        INTERFACE_INCLUDE_DIRECTORIES "${OPENBLAS_INCLUDE_DIR}"
+    )
+elseif(APPLE)
+    # macOS uses Accelerate framework
+    find_library(ACCELERATE_LIBRARY Accelerate REQUIRED)
+    message(STATUS "Found Accelerate: ${ACCELERATE_LIBRARY}")
+
+    add_library(numcxx::blas INTERFACE IMPORTED)
+    target_link_libraries(numcxx::blas INTERFACE ${ACCELERATE_LIBRARY})
+else()
+    # Linux uses pkg-config to find OpenBLAS
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(OPENBLAS REQUIRED openblas)
+
+    add_library(numcxx::blas INTERFACE IMPORTED)
+    target_include_directories(numcxx::blas INTERFACE ${OPENBLAS_INCLUDE_DIRS})
+    target_link_libraries(numcxx::blas INTERFACE ${OPENBLAS_LINK_LIBRARIES})
+endif()
+
+# Copy runtime DLLs from linked targets (Windows specific).
+function(copy_runtime_dlls target_name)
+    if(WIN32)
+        add_custom_command(TARGET ${target_name} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_RUNTIME_DLLS:${target_name}>
+                "$<TARGET_FILE_DIR:${target_name}>"
+            COMMAND_EXPAND_LISTS
+            COMMENT "Copying runtime DLLs for ${target_name}"
+        )
+    endif()
+endfunction()
+
+# ------------------------------------------------------------
 # Header-only library
 # ------------------------------------------------------------
 
@@ -67,11 +118,16 @@ target_include_directories(numcxx
     INTERFACE
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/numcxx_deps/mdspan>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/numcxx_deps/stdblas>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/numcxx_deps/stdblas/experimental>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/numcxx_deps/mdspan>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/numcxx_deps/stdblas>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/numcxx_deps/stdblas/experimental>
 )
 
 target_compile_features(numcxx INTERFACE cxx_std_20)
+target_link_libraries(numcxx INTERFACE numcxx::blas)
 
 install(
     DIRECTORY include/
@@ -88,10 +144,28 @@ install(EXPORT numcxxTargets
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/numcxx
 )
 
+if(WIN32)
+    install(
+        DIRECTORY "${OPENBLAS_INCLUDE_DIR}/"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/numcxx_deps/openblas"
+    )
+    install(
+        FILES
+            "${OPENBLAS_LIBRARY_DIR}/libopenblas.lib"
+            "${OPENBLAS_LIBRARY_DIR}/libopenblas.dll.a"
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    )
+    install(
+        FILES "${OPENBLAS_BIN_DIR}/libopenblas.dll"
+        DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()
+
 configure_package_config_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/numcxxConfig.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/numcxxConfig.cmake"
     INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/numcxx
+    PATH_VARS CMAKE_INSTALL_BINDIR CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_LIBDIR
 )
 
 # Version 0.0.0 has no declared compatibility range, so require exact matches.
@@ -113,6 +187,7 @@ install(
 # ------------------------------------------------------------
 add_executable(demo src/demo.cpp)
 target_link_libraries(demo PRIVATE numcxx::numcxx)
+copy_runtime_dlls(demo)
 
 # ------------------------------------------------------------
 # Testing
