@@ -23,7 +23,9 @@ TEST(MaskViewConstructionTest, FromNdarrayWithBoolExpr) {
 }
 
 TEST(MaskViewConstructionTest, FromNdarrayWithComplexBoolExpr) {
-  numcxx::ivec arr = numcxx::arange<int>(0, 20, 2); // [0,2,4,6,8,10,12,14,16,18]
+  numcxx::ivec arr(10);
+  for (numcxx::size_type i = 0; i < arr.size(); ++i)
+    arr[i] = static_cast<int>(2 * i);
 
   // Complex boolean expression
   auto mask = (arr > 5) && (arr < 14);
@@ -37,7 +39,9 @@ TEST(MaskViewConstructionTest, FromNdarrayWithComplexBoolExpr) {
 }
 
 TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation) {
-  numcxx::ivec arr = numcxx::arange<int>(0, 6);
+  numcxx::ivec arr(6);
+  for (numcxx::size_type i = 0; i < arr.size(); ++i)
+    arr[i] = static_cast<int>(i);
 
   auto masked = arr[arr > 2];
   EXPECT_EQ(masked.flat_unchecked(1), 4);
@@ -93,7 +97,7 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 // }
 
 // TEST(MaskViewConstructionTest, FromMaskViewOnConstObject) {
-//     const numcxx::dvec arr = numcxx::arange<double>(0.0, 5.0, 0.5);  // 10 elements
+//     const numcxx::dvec arr{0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5};
 
 //     auto mask = arr > 2.0;
 //     const auto masked = arr[mask];
@@ -111,7 +115,7 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 // }
 
 // TEST(MaskViewConstructionTest, FromNdarrayWithEmptyMask) {
-//     numcxx::ivec arr = numcxx::arange<int>(0, 10);
+//     numcxx::ivec arr{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
 //     auto mask = arr > 100;  // always false
 
 //     auto masked = arr[mask];
@@ -122,7 +126,7 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 // }
 
 // TEST(MaskViewConstructionTest, FromNdarrayWithFullMask) {
-//     numcxx::fvec arr = numcxx::arange<float>(0.0f, 5.0f);
+//     numcxx::fvec arr{0.0f, 1.0f, 2.0f, 3.0f, 4.0f};
 //     auto mask = arr < 100;  // always true
 
 //     auto masked = arr[mask];
@@ -150,7 +154,7 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 // }
 
 // TEST(MaskViewConstructionTest, ChainMaskOperations) {
-//     numcxx::dvec arr = numcxx::arange<double>(0.0, 100.0, 10.0);  // 0,10,20,...,90
+//     numcxx::dvec arr{0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0};
 
 //     // Create mask_view, then apply another mask
 //     auto mask1 = arr > 20;
@@ -165,7 +169,7 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 // }
 
 // TEST(MaskViewConstructionTest, MaskFromDifferentArrayType) {
-//     numcxx::dvec data = numcxx::arange<double>(0.0, 10.0);
+//     numcxx::dvec data{0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0};
 //     numcxx::bvec mask(10);  // bool vector
 
 //     // Set alternating true/false
@@ -186,7 +190,7 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 // // ==================== MaskView Assignment Tests ====================
 
 // TEST(MaskViewAssignmentTest, AssignScalarToMaskedElements) {
-//     numcxx::dvec arr = numcxx::arange<double>(0.0, 10.0);
+//     numcxx::dvec arr{0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0};
 //     auto mask = arr > 5;
 //     arr[mask] = 99.0;
 
@@ -201,8 +205,8 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 // }
 
 // TEST(MaskViewAssignmentTest, AssignArrayToMaskedElements) {
-//     numcxx::dvec arr = numcxx::arange<double>(0.0, 10.0);
-//     numcxx::dvec replacements = numcxx::arange<double>(100.0, 104.0);  // [100,101,102,103]
+//     numcxx::dvec arr{0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0};
+//     numcxx::dvec replacements{100.0, 101.0, 102.0, 103.0};
 
 //     auto mask = arr >= 6;  // indices 6,7,8,9
 //     arr[mask] = replacements;
@@ -214,7 +218,7 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 // }
 
 // TEST(MaskViewAssignmentTest, AssignExpressionToMaskedElements) {
-//     numcxx::dvec arr = numcxx::arange<double>(0.0, 10.0);
+//     numcxx::dvec arr{0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0};
 
 //     auto mask = (arr >= 3) && (arr <= 6);
 //     arr[mask] = arr[mask] * 2;  // Double the masked elements
@@ -228,7 +232,7 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 // }
 
 // TEST(MaskViewAssignmentTest, CompoundAssignmentOnMaskedView) {
-//     numcxx::ivec arr = numcxx::arange<int>(0, 10);
+//     numcxx::ivec arr{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
 //     auto mask = arr % 2 == 0;  // even indices
 
 //     arr[mask] += 100;
@@ -251,7 +255,7 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 // }
 
 // TEST(MaskViewConstructionTest, OutOfBoundsAccessThrowsAssert) {
-//     numcxx::dvec arr = numcxx::arange<double>(0.0, 5.0);
+//     numcxx::dvec arr{0.0, 1.0, 2.0, 3.0, 4.0};
 //     auto mask = arr > 2;
 //     auto masked = arr[mask];
 
@@ -267,21 +271,21 @@ TEST(MaskViewExpressionTest, MaskAndIndirectViewsSupportUncheckedFlatEvaluation)
 
 // TEST(MaskViewConstructionTest, DifferentValueTypes) {
 //     // Double array
-//     numcxx::dvec darr = numcxx::arange<double>(0.0, 10.0);
+//     numcxx::dvec darr{0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0};
 //     auto dmask = darr > 5.0;
 //     auto dmasked = darr[dmask];
 //     EXPECT_EQ(dmasked.size(), 4);
 //     EXPECT_DOUBLE_EQ(dmasked[0], 6.0);
 
 //     // Integer array
-//     numcxx::ivec iarr = numcxx::arange<int>(0, 10);
+//     numcxx::ivec iarr{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
 //     auto imask = iarr > 5;
 //     auto imasked = iarr[imask];
 //     EXPECT_EQ(imasked.size(), 4);
 //     EXPECT_EQ(imasked[0], 6);
 
 //     // Float array
-//     numcxx::fvec farr = numcxx::arange<float>(0.0f, 10.0f);
+//     numcxx::fvec farr{0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f};
 //     auto fmask = farr > 5.0f;
 //     auto fmasked = farr[fmask];
 //     EXPECT_EQ(fmasked.size(), 4);
