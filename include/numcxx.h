@@ -1,4 +1,4 @@
-//===-------------------------------numcxx.h-------------------------------===//
+﻿//===-------------------------------numcxx.h-------------------------------===//
 //
 // Portions of this file are derived from the LLVM libc++ `valarray` code.
 // Original libc++ source code is licensed under the Apache License v2.0 with
@@ -2843,43 +2843,43 @@ template <class T, class U> using promoted_type_t = typename promoted_type<T, U>
   }
 
 #define NUMCXX_MAKE_BINARY_OP(OP, FUNCTOR)                                     \
-  template <value_expression E1, value_expression E2>                         \
+  template <value_expression E1, value_expression E2>                          \
   inline auto operator OP(const E1 &x, const E2 &y) {                          \
-    using value_type = detail::promoted_type_t<typename E1::value_type,       \
-                                                typename E2::value_type>;      \
-    return detail::make_expr_expr<FUNCTOR<value_type>>(x, y);                 \
+    using value_type = detail::promoted_type_t<typename E1::value_type,        \
+                                               typename E2::value_type>;       \
+    return detail::make_expr_expr<FUNCTOR<value_type>>(x, y);                  \
   }                                                                            \
-  template <value_expression E, class S>                                      \
+  template <value_expression E, class S>                                       \
     requires (!value_expression<S>)                                            \
   inline auto operator OP(const E &x, const S &y) {                            \
     using value_type = detail::promoted_type_t<typename E::value_type, S>;     \
-    return detail::make_expr_scalar<FUNCTOR<value_type>>(x, y);               \
+    return detail::make_expr_scalar<FUNCTOR<value_type>>(x, y);                \
   }                                                                            \
-  template <class S, value_expression E>                                      \
+  template <class S, value_expression E>                                       \
     requires (!value_expression<S>)                                            \
   inline auto operator OP(const S &x, const E &y) {                            \
     using value_type = detail::promoted_type_t<S, typename E::value_type>;     \
-    return detail::make_scalar_expr<FUNCTOR<value_type>>(x, y);               \
+    return detail::make_scalar_expr<FUNCTOR<value_type>>(x, y);                \
   }
 
 #define NUMCXX_MAKE_BINARY_FN(FN, FUNCTOR)                                     \
-  template <value_expression E1, value_expression E2>                         \
+  template <value_expression E1, value_expression E2>                          \
   inline auto FN(const E1 &x, const E2 &y) {                                   \
-    using value_type = detail::promoted_type_t<typename E1::value_type,       \
-                                                typename E2::value_type>;      \
-    return detail::make_expr_expr<FUNCTOR<value_type>>(x, y);                 \
+    using value_type = detail::promoted_type_t<typename E1::value_type,        \
+                                               typename E2::value_type>;       \
+    return detail::make_expr_expr<FUNCTOR<value_type>>(x, y);                  \
   }                                                                            \
-  template <value_expression E, class S>                                      \
+  template <value_expression E, class S>                                       \
     requires (!value_expression<S>)                                            \
   inline auto FN(const E &x, const S &y) {                                     \
     using value_type = detail::promoted_type_t<typename E::value_type, S>;     \
-    return detail::make_expr_scalar<FUNCTOR<value_type>>(x, y);               \
+    return detail::make_expr_scalar<FUNCTOR<value_type>>(x, y);                \
   }                                                                            \
-  template <class S, value_expression E>                                      \
+  template <class S, value_expression E>                                       \
     requires (!value_expression<S>)                                            \
   inline auto FN(const S &x, const E &y) {                                     \
     using value_type = detail::promoted_type_t<S, typename E::value_type>;     \
-    return detail::make_scalar_expr<FUNCTOR<value_type>>(x, y);               \
+    return detail::make_scalar_expr<FUNCTOR<value_type>>(x, y);                \
   }
 
   template <class Tp> struct nc_bit_shift_left  { Tp operator()(const Tp &x, const Tp &y) const { return x << y; } };
