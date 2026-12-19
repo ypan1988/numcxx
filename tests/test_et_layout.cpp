@@ -128,9 +128,7 @@ TEST(NdarrayETLayoutTest, GsliceViewWithLayout) {
 }
 
 TEST(NdarrayETLayoutTest, GsliceViewScalarCompoundAssignmentUsesLogicalOrder) {
-  numcxx::ivec values(6);
-  for (numcxx::size_type i = 0; i < values.size(); ++i)
-    values[i] = static_cast<int>(i);
+  numcxx::ivec values = numcxx::arange<int>(0, 6);
   auto view = values(numcxx::slice(1, 5, 2));
 
   view += 10;
