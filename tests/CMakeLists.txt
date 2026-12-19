@@ -29,6 +29,7 @@ set(TEST_TARGETS
     test_et_binary_fn
     test_et_unary_op
     test_et_layout
+    test_random
     test_indirect_view_ix
 )
 

@@ -29,6 +29,7 @@
 #include <memory>
 #include <numeric>
 #include <optional>
+#include <random>
 #include <source_location>
 #include <stdexcept>
 #include <string>
@@ -281,6 +282,8 @@ template <size_type Rank, class... Args> concept indirect_view_arguments = (size
 namespace detail {
 
 template <class Ex   > concept static_extents = requires { Ex::rank_dynamic(); } && (Ex::rank_dynamic() == 0);
+template <class Array> concept   static_array = static_extents<typename Array::extents_type>;
+template <class Array> concept  dynamic_array = !static_array<Array>;
 
 template <class T> struct is_boolean_expr : std::bool_constant<
     requires { typename std::remove_cvref_t<T>::value_type; } &&
@@ -1760,6 +1763,180 @@ ndarray<Tp, Ex, Lp>::operator=(detail::nested_initializer_list_t<value_type, ext
   detail::copy_flat(list, it);
   return *this;
 }
+
+// [numcxx.ndarray_construction] array creation: factories and random
+
+namespace detail {
+
+template <std::size_t Rank> std::array<size_type, Rank> make_shape(std::initializer_list<size_type> shape) {
+  if (shape.size() != Rank)
+    NUMCXX_THROW(std::invalid_argument, "shape size does not match array rank");
+
+  std::array<size_type, Rank> dims{};
+  std::copy(shape.begin(), shape.end(), dims.begin());
+  return dims;
+}
+
+template <typename Array> Array make_dynamic_array(std::initializer_list<size_type> shape) {
+  constexpr auto rank = Array::extents_type::rank();
+  NUMCXX_ASSERT(shape.size() == rank, "shape must match array rank");
+
+  auto dims = make_shape<rank>(shape);
+  return Array(typename Array::extents_type(dims));
+}
+
+} // namespace detail
+
+// -----------------------------
+// random number generation
+// -----------------------------
+namespace random {
+inline std::mt19937& get_engine() {
+  static thread_local std::mt19937 engine(std::random_device{}());
+  return engine;
+}
+
+inline void seed(unsigned int value) { get_engine().seed(value); }
+
+namespace detail {
+using ::numcxx::detail::dynamic_array;
+using ::numcxx::detail::make_dynamic_array;
+using ::numcxx::detail::static_array;
+
+template <typename Array, typename Distribution> void fill_random(Array& arr, Distribution&& dist) {
+  auto& engine = get_engine();
+  auto* data = arr.data();
+  const size_type n = arr.size();
+  for (size_type i = 0; i < n; ++i)
+    data[i] = dist(engine);
+}
+} // namespace detail
+
+/// Generates an array of random numbers uniformly distributed in [0,1)
+///
+/// @tparam Array A floating-point array type (e.g., dvec, dmat).
+/// @param shape (for dynamic arrays) The shape as a braced list, e.g., {3,4}.
+///      Not used for static arrays (which have fixed shape).
+/// @returns An array of random numbers.
+///
+/// @note For static arrays (fixed extents), use the overload without `shape`.
+///       For dynamic arrays (dextents), use the overload with `shape`.
+template <detail::static_array Array> Array rand() {
+  using T = typename Array::value_type;
+  static_assert(std::is_floating_point_v<T>, "rand() requires floating-point type (use randint() for integers)");
+  Array arr{};
+  std::uniform_real_distribution<T> dist(T(0.0), T(1.0));
+  detail::fill_random(arr, dist);
+  return arr;
+}
+
+/// @copydoc rand()
+template <detail::dynamic_array Array> Array rand(std::initializer_list<size_type> shape) {
+  using T = typename Array::value_type;
+  static_assert(std::is_floating_point_v<T>, "rand() requires floating-point type (use randint() for integers)");
+  Array arr = detail::make_dynamic_array<Array>(shape);
+  std::uniform_real_distribution<T> dist(T(0.0), T(1.0));
+  detail::fill_random(arr, dist);
+  return arr;
+}
+
+/// Generates an array of random numbers from the standard normal distribution.
+///
+/// @tparam Array A floating-point array type (e.g., dvec, dmat).
+/// @param shape (for dynamic arrays) The shape as a braced list, e.g., {3,4}.
+///      Not used for static arrays (which have fixed shape).
+/// @returns An array of random numbers sampled from N(0, 1).
+///
+/// @note For static arrays (fixed extents), use the overload without `shape`.
+///       For dynamic arrays (dextents), use the overload with `shape`.
+template <detail::static_array Array> Array randn() {
+  using T = typename Array::value_type;
+  static_assert(std::is_floating_point_v<T>, "randn() requires floating-point type");
+  Array arr{};
+  std::normal_distribution<T> dist(T(0.0), T(1.0));
+  detail::fill_random(arr, dist);
+  return arr;
+}
+
+/// @copydoc randn()
+template <detail::dynamic_array Array> Array randn(std::initializer_list<size_type> shape) {
+  using T = typename Array::value_type;
+  static_assert(std::is_floating_point_v<T>, "randn() requires floating-point type");
+  Array arr = detail::make_dynamic_array<Array>(shape);
+  std::normal_distribution<T> dist(T(0.0), T(1.0));
+  detail::fill_random(arr, dist);
+  return arr;
+}
+
+/// Generates an array of random numbers uniformly distributed in [low, high).
+///
+/// @tparam Array An array type (e.g., dvec, dmat) with floating-point value type.
+/// @param low  Lower bound of the distribution (inclusive).
+/// @param high Upper bound of the distribution (exclusive).
+/// @param shape (for dynamic arrays) The shape as a braced list, e.g., {3,4}.
+///      Not used for static arrays (which have fixed shape).
+/// @returns An array of random numbers.
+///
+/// @note For static arrays (fixed extents), use the overload without `shape`.
+///       For dynamic arrays (dextents), use the overload with `shape`.
+/// @note Requires `low < high`.
+template <detail::static_array Array> Array uniform(typename Array::value_type low, typename Array::value_type high) {
+  using T = typename Array::value_type;
+  static_assert(std::is_floating_point_v<T>, "uniform() requires floating-point type");
+  Array arr{};
+  std::uniform_real_distribution<T> dist(low, high);
+  detail::fill_random(arr, dist);
+  return arr;
+}
+
+/// @copydoc uniform()
+template <detail::dynamic_array Array>
+Array uniform(typename Array::value_type low, typename Array::value_type high, std::initializer_list<size_type> shape) {
+  using T = typename Array::value_type;
+  static_assert(std::is_floating_point_v<T>, "uniform() requires floating-point type");
+  Array arr = detail::make_dynamic_array<Array>(shape);
+  std::uniform_real_distribution<T> dist(low, high);
+  detail::fill_random(arr, dist);
+  return arr;
+}
+
+/// Generates an array of random integers uniformly distributed in [low, high).
+///
+/// @tparam Array An array type (e.g., vec, mat) with integral value type.
+/// @param low  Lower bound of the distribution (inclusive).
+/// @param high Upper bound of the distribution (exclusive).
+/// @param shape (for dynamic arrays) The shape as a braced list, e.g., {3,4}.
+///      Not used for static arrays (which have fixed shape).
+/// @returns An array of random integers.
+///
+/// @note For static arrays (fixed extents), use the overload without `shape`.
+///       For dynamic arrays (dextents), use the overload with `shape`.
+/// @note Requires `low < high`. The value `high` itself is never generated.
+template <detail::static_array Array> Array randint(typename Array::value_type low, typename Array::value_type high) {
+  using T = typename Array::value_type;
+  static_assert(std::is_integral_v<T>, "randint() requires integral type");
+  if (low >= high)
+    NUMCXX_THROW(std::invalid_argument, "randint: low must be less than high (empty range not supported)");
+  Array arr{};
+  std::uniform_int_distribution<T> dist(low, high - T(1));
+  detail::fill_random(arr, dist);
+  return arr;
+}
+
+/// @copydoc randint()
+template <detail::dynamic_array Array>
+Array randint(typename Array::value_type low, typename Array::value_type high, std::initializer_list<size_type> shape) {
+  using T = typename Array::value_type;
+  static_assert(std::is_integral_v<T>, "randint() requires integral type");
+  if (low >= high)
+    NUMCXX_THROW(std::invalid_argument, "randint: low must be less than high (empty range not supported)");
+  Array arr = detail::make_dynamic_array<Array>(shape);
+  std::uniform_int_distribution<T> dist(low, high - T(1));
+  detail::fill_random(arr, dist);
+  return arr;
+}
+
+} // namespace random
 
 // [numcxx.indexing_and_slicing]
 
