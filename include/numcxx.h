@@ -3025,6 +3025,106 @@ NUMCXX_MAKE_UNARY_FN(cosh, nc_cosh_expr)
 NUMCXX_MAKE_UNARY_FN(tanh, nc_tanh_expr)
 // clang-format on
 
+// [numcxx.print]
+namespace detail {
+
+// clang-format off
+template <typename T> struct printf_format { static constexpr const char *fmt = nullptr; };
+template <typename T> struct printf_format<const          T> : printf_format<T> {};
+template <typename T> struct printf_format<      volatile T> : printf_format<T> {};
+template <typename T> struct printf_format<const volatile T> : printf_format<T> {};
+template <typename T> using  printf_format_t = printf_format<std::remove_cv_t<T>> ;
+
+#define NUMCXX_DEF_PRINTF_FMT(T, fmt_str)                                      \
+  template <> struct printf_format<T> {                                        \
+    static constexpr const char *fmt = fmt_str;                                \
+  };
+
+// signed
+NUMCXX_DEF_PRINTF_FMT(short             , "%hd"  )
+NUMCXX_DEF_PRINTF_FMT(int               , "%d"   )
+NUMCXX_DEF_PRINTF_FMT(long              , "%ld"  )
+NUMCXX_DEF_PRINTF_FMT(long long         , "%lld" )
+
+// unsigned
+NUMCXX_DEF_PRINTF_FMT(unsigned short    , "%hu"  )
+NUMCXX_DEF_PRINTF_FMT(unsigned int      , "%u"   )
+NUMCXX_DEF_PRINTF_FMT(unsigned long     , "%lu"  )
+NUMCXX_DEF_PRINTF_FMT(unsigned long long, "%llu" )
+
+// floating
+NUMCXX_DEF_PRINTF_FMT(float             , "%.6g" )
+NUMCXX_DEF_PRINTF_FMT(double            , "%.6g" )
+NUMCXX_DEF_PRINTF_FMT(long double       , "%.6Lg")
+
+// misc
+NUMCXX_DEF_PRINTF_FMT(char              , "%c"   )
+NUMCXX_DEF_PRINTF_FMT(bool              , "%d"   )
+NUMCXX_DEF_PRINTF_FMT(signed char       , "%hhd" )
+NUMCXX_DEF_PRINTF_FMT(unsigned char     , "%hhu" )
+
+template <typename T> void print_complex(const std::complex<T> &z, FILE *file) {
+  if constexpr (std::is_same_v<T, long double>) {
+    std::fprintf(file, "(%Lg, %Lg)", z.real(), z.imag());
+  } else {
+    std::fprintf(file, "(%g, %g)", static_cast<double>(z.real()),
+                 static_cast<double>(z.imag()));
+  }
+}
+
+template <typename T> void print_element(const T &x, FILE *file) {
+  using U = std::remove_cv_t<std::remove_reference_t<T>>;
+
+  if constexpr (complex_component<U>::is_complex) {
+    print_complex(x, file);
+  } else {
+    static_assert(printf_format_t<U>::fmt != nullptr, "numcxx::print: unsupported type for printf_format");
+    std::fprintf(file, printf_format_t<U>::fmt, x);
+  }
+}
+
+template <typename M>
+void print_recursive(const M &arr, FILE *file, size_type dim_idx,
+                     size_type offset) {
+  constexpr auto R = std::decay_t<M>::rank();
+  size_type dim_len = arr.extent(dim_idx);
+  size_type stride = arr.stride(dim_idx);
+
+  if (dim_idx == R - 1) {
+    std::fprintf(file, "[");
+    for (size_type i = 0; i < dim_len; ++i) {
+      if (i != 0)
+        std::fprintf(file, ", ");
+      size_type idx = offset + i * stride;
+      print_element(arr[idx], file);
+    }
+    std::fprintf(file, "]");
+  } else {
+    std::fprintf(file, "[");
+    for (size_type i = 0; i < dim_len; ++i) {
+      if (i != 0)
+        std::fprintf(file, ",\n ");
+      print_recursive(arr, file, dim_idx + 1, offset + i * stride);
+    }
+    std::fprintf(file, "]");
+  }
+}
+
+// clang-format off
+
+} // namespace detail
+
+template <value_expression M>
+void print(const M &arr, FILE *file = stdout) {
+  constexpr auto R = std::decay_t<M>::rank();
+  if constexpr (R == 0) {
+    detail::print_element(arr[0], file);
+  } else {
+    detail::print_recursive(arr, file, 0, 0);
+  }
+  std::fprintf(file, "\n");
+}
+
 } // namespace numcxx
 
 #endif // NUMCXX_H_
