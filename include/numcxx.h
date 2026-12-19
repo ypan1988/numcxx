@@ -127,7 +127,7 @@ using Kokkos::full_extent_t;
 using Kokkos::layout_left;
 using Kokkos::layout_right;
 using Kokkos::mdspan;
-using Kokkos::strided_slice;
+using Kokkos::extent_slice;
 using Kokkos::submdspan;
 using Kokkos::Experimental::mdarray;
 #else
@@ -140,7 +140,7 @@ using std::layout_left;
 using std::layout_right;
 using std::mdarray;
 using std::mdspan;
-using std::strided_slice;
+using std::extent_slice;
 using std::submdspan;
 #endif
 } // namespace detail
@@ -372,15 +372,14 @@ public:
   // ---------------------------------------------------------------------------
 
   struct normalized_slice {
-    // Equivalent forward std::strided_slice.
+    // Forward slice span [offset, offset + extent).
     size_type offset;
-    size_type extent; // Length of the interval [offset, offset + extent).
-                      // Follows std::strided_slice semantics and is not the number of
-                      // selected elements.
+    size_type extent; // Span length, not the number of selected elements.
+                      // to_submdspan_arg converts it to extent_slice's element count.
     size_type stride;
 
     // True when the original NumPy slice used a negative step.
-    // std::strided_slice only represents forward slices.
+    // std::extent_slice only represents forward slices.
     bool reversed;
   };
   [[nodiscard]] constexpr normalized_slice normalize(size_type dim_len) const noexcept;
@@ -1949,7 +1948,7 @@ constexpr auto slice::normalize(size_type dim_len) const noexcept -> normalized_
       stop += len;
     stop = std::clamp(stop, index_type(0), len);
 
-    // Convert [start, stop) to a forward strided_slice.
+    // Convert [start, stop) to a forward slice span.
     bool empty_slice = start >= stop;
     offset = static_cast<size_type>(start);
     extent = static_cast<size_type>(empty_slice ? 0 : (stop - start));
@@ -1982,7 +1981,7 @@ constexpr auto slice::normalize(size_type dim_len) const noexcept -> normalized_
     else {
       // Compute the last index visited by the reverse slice.
       // This becomes the offset of the equivalent forward
-      // strided_slice; the original ordering is restored later
+      // slice span; the original ordering is restored later
       // using the reversed flag.
       const index_type n = static_cast<index_type>((start - stop - 1) / stride);
       offset = static_cast<size_type>(start + n * step_);
@@ -2029,7 +2028,7 @@ inline size_type to_submdspan_arg(index_type idx, size_type dim_len, bool& is_in
   return normalize_index(idx, dim_len, src_reversed);
 }
 
-// Convert a slice to a submdspan strided_slice argument.
+// Convert a slice to a submdspan extent_slice argument.
 inline auto to_submdspan_arg(const slice& s, size_type dim_len, bool& is_index, bool& reversed,
                              bool src_reversed = false) {
   NUMCXX_ASSERT(s.is_valid(), "invalid slice");
@@ -2039,21 +2038,23 @@ inline auto to_submdspan_arg(const slice& s, size_type dim_len, bool& is_index, 
   //   reversed = src_reversed;
   // }
 
-  // std::strided_slice only represents forward slices.
+  // std::extent_slice only represents forward slices.
   const auto ns = s.normalize(dim_len);
   // The resulting dimension is reversed iff exactly one of the
   // normalized slice or source dimension is reversed.
   reversed = ns.reversed != src_reversed;
+  // extent_slice stores the number of selected elements, whereas
+  // normalized_slice::extent is the span from the first to the last element.
+  const size_type count = ns.extent == 0 ? 0 : 1 + (ns.extent - 1) / ns.stride;
   size_type offset = ns.offset;
-  if (src_reversed && ns.extent != 0) {
+  if (src_reversed && count != 0) {
     // Reflect the last selected index into the underlying forward
     // coordinate system. This becomes the offset of the equivalent
-    // forward std::strided_slice.
-    const size_type steps = (ns.extent - 1) / ns.stride;
-    const size_type last = ns.offset + steps * ns.stride;
+    // forward std::extent_slice.
+    const size_type last = ns.offset + (count - 1) * ns.stride;
     offset = (dim_len - 1) - last;
   }
-  return ::numcxx::detail::strided_slice<size_type, size_type, size_type>{offset, ns.extent, ns.stride};
+  return ::numcxx::detail::extent_slice<size_type, size_type, size_type>{offset, count, ns.stride};
 }
 
 // Forward std::full_extent for std::submdspan compatibility.
