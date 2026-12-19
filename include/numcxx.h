@@ -281,6 +281,8 @@ template <size_type Rank, class... Args> concept indirect_view_arguments = (size
 namespace detail {
 
 template <class Ex   > concept static_extents = requires { Ex::rank_dynamic(); } && (Ex::rank_dynamic() == 0);
+template <class Array> concept   static_array = static_extents<typename Array::extents_type>;
+template <class Array> concept  dynamic_array = !static_array<Array>;
 
 template <class T> struct is_boolean_expr : std::bool_constant<
     requires { typename std::remove_cvref_t<T>::value_type; } &&
@@ -1843,6 +1845,75 @@ ndarray<Tp, Ex, Lp>::operator=(detail::nested_initializer_list_t<value_type, ext
   auto it = data();
   detail::copy_flat(list, it);
   return *this;
+}
+
+// [numcxx.ndarray_construction] array creation: factories and random
+
+namespace detail {
+
+template <std::size_t Rank> std::array<size_type, Rank> make_shape(std::initializer_list<size_type> shape) {
+  if (shape.size() != Rank)
+    NUMCXX_THROW(std::invalid_argument, "shape size does not match array rank");
+
+  std::array<size_type, Rank> dims{};
+  std::copy(shape.begin(), shape.end(), dims.begin());
+  return dims;
+}
+
+template <typename Array> Array make_dynamic_array(std::initializer_list<size_type> shape) {
+  constexpr auto rank = Array::extents_type::rank();
+  NUMCXX_ASSERT(shape.size() == rank, "shape must match array rank");
+
+  auto dims = make_shape<rank>(shape);
+  return Array(typename Array::extents_type(dims));
+}
+
+} // namespace detail
+
+// -----------------------------
+// array creation (factories)
+// -----------------------------
+template <typename T> ndarray<T, dextents<1>> arange(T start, T stop, T step = T(1)) {
+  static_assert(std::is_arithmetic_v<T>, "arange requires an arithmetic value type");
+
+  const size_type n = std::ceil((stop - start) / step);
+
+  ndarray<T, dextents<1>> arr(n);
+  T* p = arr.data();
+
+  T value = start;
+  for (size_type i = 0; i < n; ++i) {
+    p[i] = value;
+    value += step;
+  }
+
+  return arr;
+}
+
+template <typename T> ndarray<T, dextents<1>> arange(T stop) { return arange<T>(T(0), stop, T(1)); }
+
+template <detail::static_array Array> Array ones() {
+  Array arr{};
+  std::fill_n(arr.data(), arr.size(), typename Array::value_type(1));
+  return arr;
+}
+
+template <detail::dynamic_array Array> Array ones(std::initializer_list<size_type> shape) {
+  Array arr = detail::make_dynamic_array<Array>(shape);
+  std::fill_n(arr.data(), arr.size(), typename Array::value_type(1));
+  return arr;
+}
+
+template <detail::static_array Array> Array zeros() {
+  Array arr{};
+  std::fill_n(arr.data(), arr.size(), typename Array::value_type(0));
+  return arr;
+}
+
+template <detail::dynamic_array Array> Array zeros(std::initializer_list<size_type> shape) {
+  Array arr = detail::make_dynamic_array<Array>(shape);
+  std::fill_n(arr.data(), arr.size(), typename Array::value_type(0));
+  return arr;
 }
 
 // [numcxx.indexing_and_slicing]
