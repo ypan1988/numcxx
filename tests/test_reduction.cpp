@@ -1,18 +1,11 @@
 #include "numcxx.h"
 #include <gtest/gtest.h>
 
-#include <array>
 #include <cmath>
 #include <stdexcept>
 #include <type_traits>
 
 namespace {
-
-template <class Left, class Right> void expect_same_flat(const Left& left, const Right& right) {
-  ASSERT_EQ(left.size(), right.size());
-  for (numcxx::size_type i = 0; i < left.size(); ++i)
-    EXPECT_EQ(left.flat(i), right.flat(i));
-}
 
 template <class Array> void fill_matrix(Array& array) {
   array(0, 0) = 1;
@@ -25,39 +18,53 @@ template <class Array> void fill_matrix(Array& array) {
 
 } // namespace
 
-TEST(NdarrayReductionTest, AxisOperationsRespectStorageLayout) {
+TEST(NdarrayReductionTest, WholeArrayOperationsRespectStorageLayout) {
   numcxx::ndarray<int, numcxx::dextents<2>, numcxx::layout_right> right(2, 3);
   numcxx::ndarray<int, numcxx::dextents<2>, numcxx::layout_left> left(2, 3);
   fill_matrix(right);
   fill_matrix(left);
 
-  expect_same_flat(right.sum(0), left.sum(0));
-  expect_same_flat(right.sum(1), left.sum(1));
-  expect_same_flat(right.min(-1), left.min(-1));
-  expect_same_flat(right.max(0), left.max(0));
-  expect_same_flat(right.prod(1), left.prod(1));
-  expect_same_flat(right.mean(1), left.mean(1));
-  expect_same_flat(right.var(1), left.var(1));
-  expect_same_flat(right.std(1), left.std(1));
-  expect_same_flat(right.argmin(1), left.argmin(1));
-  expect_same_flat(right.argmax(1), left.argmax(1));
+  EXPECT_EQ(right.sum(), 20);
+  EXPECT_EQ(right.min(), 1);
+  EXPECT_EQ(right.max(), 6);
+  EXPECT_EQ(right.prod(), 480);
+  EXPECT_DOUBLE_EQ(right.mean(), 10.0 / 3.0);
+  EXPECT_DOUBLE_EQ(right.var(), 29.0 / 9.0);
+  EXPECT_EQ(right.sum(), left.sum());
+  EXPECT_EQ(right.min(), left.min());
+  EXPECT_EQ(right.max(), left.max());
+  EXPECT_EQ(right.argmin(), left.argmin());
+  EXPECT_EQ(right.argmax(), left.argmax());
+}
 
-  const auto sum = right.sum(1);
-  EXPECT_EQ(sum.flat(0), 5);
-  EXPECT_EQ(sum.flat(1), 15);
-  EXPECT_EQ(right.sum(0).sum(0).flat(0), right.sum());
-  const auto product = right.prod(1);
-  EXPECT_EQ(product.flat(0), 4);
-  EXPECT_EQ(product.flat(1), 120);
-  const auto average = right.mean(1);
-  EXPECT_DOUBLE_EQ(average.flat(0), 5.0 / 3.0);
-  EXPECT_DOUBLE_EQ(average.flat(1), 5.0);
-  const auto variance = right.var(1);
-  EXPECT_NEAR(variance.flat(0), 2.0 / 9.0, 1e-12);
-  EXPECT_NEAR(variance.flat(1), 2.0 / 3.0, 1e-12);
-  EXPECT_EQ(right.argmin(1).flat(0), 0);
-  EXPECT_EQ(right.argmax(1).flat(0), 1);
-  EXPECT_EQ(right.argmax(1).flat(1), 2);
+TEST(NdarrayReductionTest, ArgIndicesFollowDefaultLayoutForNestedIndirectViews) {
+  numcxx::ndarray<int, numcxx::dextents<2>, numcxx::layout_left> values(2, 3);
+  values(0, 0) = 5;
+  values(0, 1) = 6;
+  values(0, 2) = 1;
+  values(1, 0) = 10;
+  values(1, 1) = 4;
+  values(1, 2) = 3;
+
+  constexpr bool row_major = std::is_same_v<numcxx::default_layout, numcxx::layout_right>;
+  EXPECT_EQ(values.argmin(), row_major ? 2 : 4);
+  EXPECT_EQ(values.argmax(), row_major ? 3 : 1);
+
+  numcxx::ndarray<int, numcxx::dextents<2>, numcxx::layout_left> nested_source(2, 3);
+  nested_source(0, 0) = 1;
+  nested_source(0, 1) = 6;
+  nested_source(0, 2) = 5;
+  nested_source(1, 0) = 3;
+  nested_source(1, 1) = 4;
+  nested_source(1, 2) = 10;
+  numcxx::uvec reversed_rows(2);
+  reversed_rows[0] = 1;
+  reversed_rows[1] = 0;
+  auto reversed = nested_source(numcxx::full_extent, numcxx::slice({}, {}, -1));
+  auto selected = reversed(reversed_rows, numcxx::full_extent);
+  auto nested = selected(reversed_rows, numcxx::full_extent);
+  EXPECT_EQ(nested.argmin(), row_major ? 2 : 4);
+  EXPECT_EQ(nested.argmax(), row_major ? 3 : 1);
 }
 
 TEST(NdarrayReductionTest, RankOneAndFullOperations) {
@@ -66,16 +73,15 @@ TEST(NdarrayReductionTest, RankOneAndFullOperations) {
   values[1] = 1;
   values[2] = 1;
 
-  EXPECT_EQ(values.sum(0).flat(0), 6);
-  EXPECT_EQ(values.min(0).flat(0), 1);
-  EXPECT_EQ(values.max(0).flat(0), 4);
-  EXPECT_EQ(values.prod(0).flat(0), 4);
+  EXPECT_EQ(values.sum(), 6);
+  EXPECT_EQ(values.min(), 1);
+  EXPECT_EQ(values.max(), 4);
+  EXPECT_EQ(values.prod(), 4);
   EXPECT_DOUBLE_EQ(values.mean(), 2.0);
   EXPECT_DOUBLE_EQ(values.var(), 2.0);
   EXPECT_DOUBLE_EQ(values.std(), std::sqrt(2.0));
   EXPECT_EQ(values.argmin(), 1);
   EXPECT_EQ(values.argmax(), 0);
-  EXPECT_EQ(values.sum(0).flat(0), values.sum());
 }
 
 TEST(NdarrayReductionTest, ComplexStatistics) {
@@ -85,36 +91,22 @@ TEST(NdarrayReductionTest, ComplexStatistics) {
   EXPECT_EQ(values.mean(), std::complex<double>(2.0, 2.0));
   EXPECT_DOUBLE_EQ(values.var(), 2.0);
   EXPECT_DOUBLE_EQ(values.std(), std::sqrt(2.0));
-  EXPECT_DOUBLE_EQ(values.var(0).flat(0), 2.0);
-  EXPECT_EQ(values.min(0).flat(0), values[0]);
-  EXPECT_EQ(values.max(0).flat(0), values[1]);
   EXPECT_EQ(values.argmin(), 0);
   EXPECT_EQ(values.argmax(), 1);
-  EXPECT_EQ(values.argmin(0).flat(0), 0);
-  EXPECT_EQ(values.argmax(0).flat(0), 1);
 }
 
 TEST(NdarrayReductionTest, EmptyReductionIdentitiesAndErrors) {
   numcxx::ndarray<int, numcxx::dextents<2>> values(2, 0);
-  const auto sums = values.sum(1);
-  const auto products = values.prod(1);
-  const auto minima = values.min(1);
-  const auto maxima = values.max(1);
-  for (numcxx::size_type i = 0; i < 2; ++i) {
-    EXPECT_EQ(sums.flat(i), 0);
-    EXPECT_EQ(products.flat(i), 1);
-    EXPECT_EQ(minima.flat(i), 0);
-    EXPECT_EQ(maxima.flat(i), 0);
-  }
+  EXPECT_EQ(values.sum(), 0);
+  EXPECT_EQ(values.min(), 0);
+  EXPECT_EQ(values.max(), 0);
   EXPECT_EQ(values.prod(), 1);
 
-  EXPECT_THROW(static_cast<void>(values.mean(1)), std::runtime_error);
-  EXPECT_THROW(static_cast<void>(values.var(1)), std::runtime_error);
-  EXPECT_THROW(static_cast<void>(values.std(1)), std::runtime_error);
-  EXPECT_THROW(static_cast<void>(values.argmin(1)), std::runtime_error);
-  EXPECT_THROW(static_cast<void>(values.argmax(1)), std::runtime_error);
-  EXPECT_THROW(static_cast<void>(values.sum(2)), std::out_of_range);
-  EXPECT_THROW(static_cast<void>(values.max(-3)), std::out_of_range);
+  EXPECT_THROW(static_cast<void>(values.mean()), std::runtime_error);
+  EXPECT_THROW(static_cast<void>(values.var()), std::runtime_error);
+  EXPECT_THROW(static_cast<void>(values.std()), std::runtime_error);
+  EXPECT_THROW(static_cast<void>(values.argmin()), std::runtime_error);
+  EXPECT_THROW(static_cast<void>(values.argmax()), std::runtime_error);
 
   numcxx::ivec empty(0);
   EXPECT_EQ(empty.prod(), 1);
@@ -154,53 +146,6 @@ TEST(NdarrayReductionTest, AnyAllFullReduction) {
   EXPECT_FALSE(complex_values.all());
 }
 
-TEST(NdarrayReductionTest, AnyAllAxisReduction) {
-  numcxx::imat values(2, 3);
-  values(0, 0) = 0;
-  values(0, 1) = 0;
-  values(0, 2) = 1;
-  values(1, 0) = 0;
-  values(1, 1) = 0;
-  values(1, 2) = 0;
-
-  auto any0 = values.any(0);
-  static_assert(std::is_same_v<typename decltype(any0)::value_type, unsigned char>);
-  EXPECT_EQ(any0.extent(0), 3);
-  EXPECT_EQ(any0(0), 0);
-  EXPECT_EQ(any0(1), 0);
-  EXPECT_EQ(any0(2), 1);
-
-  auto all0 = values.all(0);
-  EXPECT_EQ(all0(0), 0);
-  EXPECT_EQ(all0(1), 0);
-  EXPECT_EQ(all0(2), 0);
-
-  auto any1 = values.any(-1);
-  EXPECT_EQ(any1.extent(0), 2);
-  EXPECT_EQ(any1(0), 1);
-  EXPECT_EQ(any1(1), 0);
-
-  numcxx::imat empty(2, 0);
-  auto empty_any = empty.any(1);
-  auto empty_all = empty.all(1);
-  EXPECT_EQ(empty_any(0), 0);
-  EXPECT_EQ(empty_any(1), 0);
-  EXPECT_EQ(empty_all(0), 1);
-  EXPECT_EQ(empty_all(1), 1);
-
-  numcxx::ndarray<int, numcxx::dextents<2>, numcxx::layout_left> left(2, 3);
-  left(0, 0) = 0;
-  left(0, 1) = 1;
-  left(0, 2) = 0;
-  left(1, 0) = 0;
-  left(1, 1) = 0;
-  left(1, 2) = 0;
-  auto left_any = left.any(0);
-  EXPECT_EQ(left_any(0), 0);
-  EXPECT_EQ(left_any(1), 1);
-  EXPECT_EQ(left_any(2), 0);
-}
-
 TEST(NdarrayReductionTest, AnyAllForwardingAndAliases) {
   numcxx::imat matrix(2, 3);
   fill_matrix(matrix);
@@ -224,15 +169,57 @@ TEST(NdarrayReductionTest, HigherRankAndViewExpressionForwarding) {
   numcxx::ndarray<int, numcxx::dextents<3>> cube(2, 2, 2);
   for (numcxx::size_type i = 0; i < cube.size(); ++i)
     cube.flat(i) = static_cast<int>(i + 1);
-  EXPECT_EQ(cube.sum(1).extent(0), 2);
-  EXPECT_EQ(cube.sum(1).extent(1), 2);
-  EXPECT_EQ(cube.sum(1).flat(0), 4);
-  EXPECT_EQ(cube.sum(-2).flat(3), 14);
+  EXPECT_EQ(cube.sum(), 36);
 
   numcxx::imat matrix(2, 3);
   fill_matrix(matrix);
   auto sliced = matrix(numcxx::slice({}, {}, -1), numcxx::full_extent);
-  expect_same_flat(sliced.sum(0), sliced.eval().sum(0));
-  expect_same_flat((matrix + matrix).sum(0), (matrix + matrix).eval().sum(0));
-  EXPECT_DOUBLE_EQ((matrix * 2).mean(0).flat(0), 5.0);
+  EXPECT_EQ(sliced.sum(), 20);
+  EXPECT_EQ((matrix + matrix).sum(), 40);
+  EXPECT_DOUBLE_EQ((matrix * 2).mean(), 20.0 / 3.0);
+  EXPECT_EQ((matrix * 2).min(), 2);
+  EXPECT_EQ((matrix * 2).max(), 12);
+  EXPECT_EQ((matrix * 2).prod(), 30720);
+  EXPECT_DOUBLE_EQ((matrix * 2).var(), 116.0 / 9.0);
+  EXPECT_DOUBLE_EQ((matrix * 2).std(), std::sqrt(116.0 / 9.0));
+  EXPECT_EQ((matrix * 2).argmin(), 0);
+  EXPECT_EQ((matrix * 2).argmax(), 5);
+}
+
+TEST(NdarrayReductionTest, IndirectAndMaskViewsReduceWithoutEvaluation) {
+  numcxx::imat matrix(2, 3);
+  fill_matrix(matrix);
+  numcxx::uvec columns(2);
+  columns[0] = 0;
+  columns[1] = 2;
+  auto indirect = matrix[numcxx::indirect(numcxx::full_extent, columns)];
+  EXPECT_EQ(indirect.sum(), 13);
+  EXPECT_EQ(indirect.min(), 1);
+  EXPECT_EQ(indirect.max(), 6);
+  EXPECT_EQ(indirect.prod(), 48);
+  EXPECT_EQ(indirect.argmin(), 0);
+  EXPECT_EQ(indirect.argmax(), 3);
+  EXPECT_DOUBLE_EQ(indirect.mean(), 3.25);
+  EXPECT_DOUBLE_EQ(indirect.var(), 3.6875);
+
+  numcxx::ivec mask_source(6);
+  for (numcxx::size_type i = 0; i < mask_source.size(); ++i)
+    mask_source[i] = static_cast<int>(i + 1);
+  auto masked = mask_source[mask_source > 3];
+  EXPECT_EQ(masked.sum(), 15);
+  EXPECT_EQ(masked.min(), 4);
+  EXPECT_EQ(masked.max(), 6);
+  EXPECT_EQ(masked.prod(), 120);
+  EXPECT_EQ(masked.argmin(), 0);
+  EXPECT_EQ(masked.argmax(), 2);
+  EXPECT_DOUBLE_EQ(masked.mean(), 5.0);
+  EXPECT_DOUBLE_EQ(masked.var(), 2.0 / 3.0);
+  EXPECT_TRUE(masked.any());
+  EXPECT_TRUE(masked.all());
+
+  auto empty_masked = mask_source[mask_source > 10];
+  EXPECT_EQ(empty_masked.sum(), 0);
+  EXPECT_EQ(empty_masked.prod(), 1);
+  EXPECT_FALSE(empty_masked.any());
+  EXPECT_TRUE(empty_masked.all());
 }

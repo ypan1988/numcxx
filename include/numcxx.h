@@ -603,6 +603,153 @@ bool reduction_less(const Tp &lhs, const Tp &rhs) {
     return lhs < rhs;
   }
 }
+
+template <class Expr> typename Expr::value_type reduce_sum(const Expr& expr) {
+  using value_type = typename Expr::value_type;
+  value_type result{};
+  if constexpr (requires { expr.data(); }) {
+    for (size_type i = 0; i < expr.size(); ++i)
+      result += expr.data()[i];
+  } else {
+    for (size_type i = 0; i < expr.size(); ++i)
+      result += expr.flat_unchecked(i);
+  }
+  return result;
+}
+
+template <class Expr> typename Expr::value_type reduce_prod(const Expr& expr) {
+  using value_type = typename Expr::value_type;
+  value_type result{1};
+  if constexpr (requires { expr.data(); }) {
+    for (size_type i = 0; i < expr.size(); ++i)
+      result *= expr.data()[i];
+  } else {
+    for (size_type i = 0; i < expr.size(); ++i)
+      result *= expr.flat_unchecked(i);
+  }
+  return result;
+}
+
+template <class Expr> typename Expr::value_type reduce_min(const Expr& expr) {
+  using value_type = typename Expr::value_type;
+  if (expr.empty())
+    return value_type{};
+  if constexpr (requires { expr.data(); }) {
+    return *std::min_element(expr.data(), expr.data() + expr.size());
+  } else {
+    value_type result = expr.flat_unchecked(0);
+    for (size_type i = 1; i < expr.size(); ++i) {
+      const value_type value = expr.flat_unchecked(i);
+      if (value < result)
+        result = value;
+    }
+    return result;
+  }
+}
+
+template <class Expr> typename Expr::value_type reduce_max(const Expr& expr) {
+  using value_type = typename Expr::value_type;
+  if (expr.empty())
+    return value_type{};
+  if constexpr (requires { expr.data(); }) {
+    return *std::max_element(expr.data(), expr.data() + expr.size());
+  } else {
+    value_type result = expr.flat_unchecked(0);
+    for (size_type i = 1; i < expr.size(); ++i) {
+      const value_type value = expr.flat_unchecked(i);
+      if (result < value)
+        result = value;
+    }
+    return result;
+  }
+}
+
+template <class Expr> reduction_mean_type_t<typename Expr::value_type> reduce_mean(const Expr& expr) {
+  using value_type = typename Expr::value_type;
+  using result_type = reduction_mean_type_t<value_type>;
+  if (expr.size() == 0)
+    NUMCXX_THROW(std::runtime_error, "ndarray::mean(): cannot reduce an empty array");
+  result_type total{};
+  for (size_type i = 0; i < expr.size(); ++i)
+    total += static_cast<result_type>(expr.flat_unchecked(i));
+  return total / static_cast<result_type>(expr.size());
+}
+
+template <class Expr> reduction_real_type_t<typename Expr::value_type> reduce_var(const Expr& expr) {
+  using value_type = typename Expr::value_type;
+  using mean_type = reduction_mean_type_t<value_type>;
+  using result_type = reduction_real_type_t<value_type>;
+  if (expr.size() == 0)
+    NUMCXX_THROW(std::runtime_error, "ndarray::var(): cannot reduce an empty array");
+  const mean_type average = reduce_mean(expr);
+  result_type total{};
+  for (size_type i = 0; i < expr.size(); ++i) {
+    const mean_type delta = static_cast<mean_type>(expr.flat_unchecked(i)) - average;
+    const result_type magnitude = static_cast<result_type>(std::abs(delta));
+    total += magnitude * magnitude;
+  }
+  return total / static_cast<result_type>(expr.size());
+}
+
+template <class Expr> reduction_real_type_t<typename Expr::value_type> reduce_std(const Expr& expr) {
+  if (expr.size() == 0)
+    NUMCXX_THROW(std::runtime_error, "ndarray::std(): cannot reduce an empty array");
+  return std::sqrt(reduce_var(expr));
+}
+
+template <class Expr> bool reduce_any(const Expr& expr) {
+  for (size_type i = 0; i < expr.size(); ++i) {
+    const auto value = expr.flat_unchecked(i);
+    if constexpr (requires {
+                    value.real();
+                    value.imag();
+                  }) {
+      if (value.real() != 0 || value.imag() != 0)
+        return true;
+    } else if (static_cast<bool>(value)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+template <class Expr> bool reduce_all(const Expr& expr) {
+  for (size_type i = 0; i < expr.size(); ++i) {
+    const auto value = expr.flat_unchecked(i);
+    if constexpr (requires {
+                    value.real();
+                    value.imag();
+                  }) {
+      if (value.real() == 0 && value.imag() == 0)
+        return false;
+    } else if (!static_cast<bool>(value)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+template <class Expr> typename Expr::size_type reduce_argmin(const Expr& expr) {
+  using size_type = typename Expr::size_type;
+  if (expr.size() == 0)
+    NUMCXX_THROW(std::runtime_error, "ndarray::argmin(): cannot reduce an empty array");
+  size_type result = 0;
+  for (size_type i = 1; i < expr.size(); ++i)
+    if (reduction_less(expr.flat_unchecked(i), expr.flat_unchecked(result)))
+      result = i;
+  return result;
+}
+
+template <class Expr> typename Expr::size_type reduce_argmax(const Expr& expr) {
+  using size_type = typename Expr::size_type;
+  if (expr.size() == 0)
+    NUMCXX_THROW(std::runtime_error, "ndarray::argmax(): cannot reduce an empty array");
+  size_type result = 0;
+  for (size_type i = 1; i < expr.size(); ++i)
+    if (reduction_less(expr.flat_unchecked(result), expr.flat_unchecked(i)))
+      result = i;
+  return result;
+}
 }
 
 template <typename Layout = default_layout, typename Extents>
@@ -789,36 +936,17 @@ public:
   // member functions:
   void swap(ndarray &v) noexcept;
 
-  [[nodiscard]] value_type sum() const { return std::accumulate(data(), data() + size(), value_type{})             ; }
-  [[nodiscard]] value_type min() const { return empty() ? value_type{} : *std::min_element(data(), data() + size()); }
-  [[nodiscard]] value_type max() const { return empty() ? value_type{} : *std::max_element(data(), data() + size()); }
-  [[nodiscard]] value_type prod() const {
-    if (empty())
-      return value_type{1};
-    return std::accumulate(data(), data() + size(), value_type{1},
-                           std::multiplies<>{});
-  }
-  [[nodiscard]] detail::reduction_mean_type_t<value_type> mean() const;
-  [[nodiscard]] detail::reduction_real_type_t<value_type> var() const;
-  [[nodiscard]] detail::reduction_real_type_t<value_type> std() const;
-  [[nodiscard]] size_type argmin() const;
-  [[nodiscard]] size_type argmax() const;
-
-  [[nodiscard]] auto sum(::numcxx::index_type axis) const;
-  [[nodiscard]] auto min(::numcxx::index_type axis) const;
-  [[nodiscard]] auto max(::numcxx::index_type axis) const;
-  [[nodiscard]] auto prod(::numcxx::index_type axis) const;
-  [[nodiscard]] auto mean(::numcxx::index_type axis) const;
-  [[nodiscard]] auto var(::numcxx::index_type axis) const;
-  [[nodiscard]] auto std(::numcxx::index_type axis) const;
-  [[nodiscard]] auto argmin(::numcxx::index_type axis) const;
-  [[nodiscard]] auto argmax(::numcxx::index_type axis) const;
-
-  [[nodiscard]] bool any() const;
-  [[nodiscard]] bool all() const;
-  // Axis reductions return 0/1 values in an unsigned-char ndarray.
-  [[nodiscard]] auto any(::numcxx::index_type axis) const;
-  [[nodiscard]] auto all(::numcxx::index_type axis) const;
+  [[nodiscard]] value_type sum() const { return detail::reduce_sum(*this); }
+  [[nodiscard]] value_type min() const { return detail::reduce_min(*this); }
+  [[nodiscard]] value_type max() const { return detail::reduce_max(*this); }
+  [[nodiscard]] value_type prod() const { return detail::reduce_prod(*this); }
+  [[nodiscard]] detail::reduction_mean_type_t<value_type> mean() const { return detail::reduce_mean(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> var() const { return detail::reduce_var(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> std() const { return detail::reduce_std(*this); }
+  [[nodiscard]] size_type argmin() const { return detail::reduce_argmin(*this); }
+  [[nodiscard]] size_type argmax() const { return detail::reduce_argmax(*this); }
+  [[nodiscard]] bool any() const { return detail::reduce_any(*this); }
+  [[nodiscard]] bool all() const { return detail::reduce_all(*this); }
   // void resize(size_type n, value_type x = value_type());
 
 private:
@@ -831,57 +959,6 @@ private:
 
   [[nodiscard]] static constexpr bool is_flat_contiguous() noexcept {
     return std::is_same_v<layout_type, default_layout>;
-  }
-
-  ::numcxx::index_type normalize_reduction_axis(::numcxx::index_type axis, const char* function_name) const {
-    const ::numcxx::index_type rank_value = static_cast<::numcxx::index_type>(extents_type::rank());
-    if (axis < 0)
-      axis += rank_value;
-    if (axis < 0 || axis >= rank_value)
-      NUMCXX_THROW(std::out_of_range, std::string(function_name) + ": axis out of range");
-    return axis;
-  }
-
-  template <class ResultValue, class Transform, class Operation>
-  auto reduce_axis_impl(::numcxx::index_type axis, const char* function_name, ResultValue identity, Transform transform,
-                        Operation operation, bool use_first = false) const {
-    using result_extents_type = dextents<(extents_type::rank() > 0 ? extents_type::rank() - 1 : 0)>;
-    using result_type = ndarray<ResultValue, result_extents_type>;
-
-    axis = normalize_reduction_axis(axis, function_name);
-
-    std::array<size_type, (extents_type::rank() > 0 ? extents_type::rank() - 1 : 0)> output_shape{};
-    for (size_type src = 0, dst = 0; src < extents_type::rank(); ++src)
-      if (src != static_cast<size_type>(axis))
-        output_shape[dst++] = static_cast<size_type>(extent(src));
-
-    auto result = [&]<size_type... Is>(std::index_sequence<Is...>) {
-      return result_type(static_cast<index_type>(output_shape[Is])...);
-    }(std::make_index_sequence<(extents_type::rank() > 0 ? extents_type::rank() - 1 : 0)>{});
-
-    for (size_type output_flat = 0; output_flat < result.size(); ++output_flat) {
-      const auto output_indices = unravel_index<default_layout>(output_flat, result.extents());
-      std::array<size_type, extents_type::rank()> input_indices{};
-      for (size_type src = 0, dst = 0; src < extents_type::rank(); ++src)
-        if (src != static_cast<size_type>(axis))
-          input_indices[src] = output_indices[dst++];
-
-      ResultValue value = identity;
-      bool initialized = false;
-      for (size_type reduced = 0; reduced < static_cast<size_type>(extent(axis)); ++reduced) {
-        input_indices[axis] = reduced;
-        const value_type& element =
-            data()[std::apply([&](auto... indices) { return elem_.mapping()(indices...); }, input_indices)];
-        const ResultValue transformed = transform(element, output_flat, reduced);
-        if (use_first && !initialized)
-          value = transformed;
-        else
-          value = operation(value, transformed);
-        initialized = true;
-      }
-      result.flat_unchecked(output_flat) = value;
-    }
-    return result;
   }
 
   template <template <class> class Op> auto apply_unary_op() const {
@@ -1099,33 +1176,17 @@ public:
   }
   [[nodiscard]] auto eval() const;
 
-  [[nodiscard]] auto sum() const { return eval().sum(); }
-  [[nodiscard]] auto min() const { return eval().min(); }
-  [[nodiscard]] auto max() const { return eval().max(); }
-  [[nodiscard]] auto prod() const { return eval().prod(); }
-  [[nodiscard]] auto mean() const { return eval().mean(); }
-  [[nodiscard]] auto var() const { return eval().var(); }
-  [[nodiscard]] auto std() const { return eval().std(); }
-  [[nodiscard]] bool any() const { return eval().any(); }
-  [[nodiscard]] bool all() const { return eval().all(); }
-  [[nodiscard]] auto argmin() const { return eval().argmin(); }
-  [[nodiscard]] auto argmax() const { return eval().argmax(); }
-
-  [[nodiscard]] auto sum(::numcxx::index_type axis) const { return eval().sum(axis); }
-  [[nodiscard]] auto min(::numcxx::index_type axis) const { return eval().min(axis); }
-  [[nodiscard]] auto max(::numcxx::index_type axis) const { return eval().max(axis); }
-  [[nodiscard]] auto prod(::numcxx::index_type axis) const { return eval().prod(axis); }
-  [[nodiscard]] auto mean(::numcxx::index_type axis) const { return eval().mean(axis); }
-  [[nodiscard]] auto var(::numcxx::index_type axis) const { return eval().var(axis); }
-  [[nodiscard]] auto std(::numcxx::index_type axis) const { return eval().std(axis); }
-  [[nodiscard]] auto any(::numcxx::index_type axis) const { return eval().any(axis); }
-  [[nodiscard]] auto all(::numcxx::index_type axis) const { return eval().all(axis); }
-  [[nodiscard]] auto argmin(::numcxx::index_type axis) const {
-    return eval().argmin(axis);
-  }
-  [[nodiscard]] auto argmax(::numcxx::index_type axis) const {
-    return eval().argmax(axis);
-  }
+  [[nodiscard]] value_type sum() const { return detail::reduce_sum(*this); }
+  [[nodiscard]] value_type min() const { return detail::reduce_min(*this); }
+  [[nodiscard]] value_type max() const { return detail::reduce_max(*this); }
+  [[nodiscard]] value_type prod() const { return detail::reduce_prod(*this); }
+  [[nodiscard]] detail::reduction_mean_type_t<value_type> mean() const { return detail::reduce_mean(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> var() const { return detail::reduce_var(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> std() const { return detail::reduce_std(*this); }
+  [[nodiscard]] size_type argmin() const { return detail::reduce_argmin(*this); }
+  [[nodiscard]] size_type argmax() const { return detail::reduce_argmax(*this); }
+  [[nodiscard]] bool any() const { return detail::reduce_any(*this); }
+  [[nodiscard]] bool all() const { return detail::reduce_all(*this); }
 
   // mdspan interoperability
          constexpr  const_mdspan_type                to_mdspan() const noexcept { return span_              ; }
@@ -1379,7 +1440,7 @@ public:
     if (!has_reversed_dim_) {
       return span_.data_handle()[span_.accessor().physical_offset(i)];
     }
-    const auto coords = unravel_index<layout_type>(i, extents());
+    const auto coords = unravel_index<default_layout>(i, extents());
     return std::apply([this](auto... idxs) -> decltype(auto) {
       return desc_.get_element_unchecked(idxs...);
     }, coords);
@@ -1389,7 +1450,7 @@ public:
     if (!has_reversed_dim_) {
       return span_.data_handle()[span_.accessor().physical_offset(i)];
     }
-    const auto coords = unravel_index<layout_type>(i, extents());
+    const auto coords = unravel_index<default_layout>(i, extents());
     return std::apply([this](auto... idxs) -> decltype(auto) {
       return desc_.get_element_unchecked(idxs...);
     }, coords);
@@ -1407,6 +1468,18 @@ public:
       result.flat_unchecked(i) = flat_unchecked(i);
     return result;
   }
+
+  [[nodiscard]] value_type sum() const { return detail::reduce_sum(*this); }
+  [[nodiscard]] value_type min() const { return detail::reduce_min(*this); }
+  [[nodiscard]] value_type max() const { return detail::reduce_max(*this); }
+  [[nodiscard]] value_type prod() const { return detail::reduce_prod(*this); }
+  [[nodiscard]] detail::reduction_mean_type_t<value_type> mean() const { return detail::reduce_mean(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> var() const { return detail::reduce_var(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> std() const { return detail::reduce_std(*this); }
+  [[nodiscard]] size_type argmin() const { return detail::reduce_argmin(*this); }
+  [[nodiscard]] size_type argmax() const { return detail::reduce_argmax(*this); }
+  [[nodiscard]] bool any() const { return detail::reduce_any(*this); }
+  [[nodiscard]] bool all() const { return detail::reduce_all(*this); }
 
   auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
   auto operator-() const { return apply_unary_op<std::negate>(); }
@@ -1548,6 +1621,18 @@ public:
   [[nodiscard]]       reference flat_unchecked( size_type i)       { return desc_.source().accessor().offset(desc_.source().data_handle(), i)[0]; }
   [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+
+  [[nodiscard]] value_type sum() const { return detail::reduce_sum(*this); }
+  [[nodiscard]] value_type min() const { return detail::reduce_min(*this); }
+  [[nodiscard]] value_type max() const { return detail::reduce_max(*this); }
+  [[nodiscard]] value_type prod() const { return detail::reduce_prod(*this); }
+  [[nodiscard]] detail::reduction_mean_type_t<value_type> mean() const { return detail::reduce_mean(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> var() const { return detail::reduce_var(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> std() const { return detail::reduce_std(*this); }
+  [[nodiscard]] size_type argmin() const { return detail::reduce_argmin(*this); }
+  [[nodiscard]] size_type argmax() const { return detail::reduce_argmax(*this); }
+  [[nodiscard]] bool any() const { return detail::reduce_any(*this); }
+  [[nodiscard]] bool all() const { return detail::reduce_all(*this); }
 
   // unary operators:
   auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
@@ -2442,225 +2527,6 @@ ndarray<ElementType, Extents, LayoutPolicy>::ndarray(const Expr& expr)
     flat_unchecked(i) = static_cast<value_type>(expr.flat_unchecked(i));
 }
 
-template <typename Tp, typename Ex, typename Lp>
-detail::reduction_mean_type_t<typename ndarray<Tp, Ex, Lp>::value_type> ndarray<Tp, Ex, Lp>::mean() const {
-  using result_type = detail::reduction_mean_type_t<value_type>;
-  if (size() == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::mean(): cannot reduce an empty array");
-  result_type total{};
-  for (size_type i = 0; i < size(); ++i)
-    total += static_cast<result_type>(flat_unchecked(i));
-  return total / static_cast<result_type>(size());
-}
-
-template <typename Tp, typename Ex, typename Lp>
-detail::reduction_real_type_t<typename ndarray<Tp, Ex, Lp>::value_type> ndarray<Tp, Ex, Lp>::var() const {
-  using mean_type = detail::reduction_mean_type_t<value_type>;
-  using result_type = detail::reduction_real_type_t<value_type>;
-  if (size() == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::var(): cannot reduce an empty array");
-  const mean_type average = mean();
-  result_type total{};
-  for (size_type i = 0; i < size(); ++i) {
-    const mean_type delta = static_cast<mean_type>(flat_unchecked(i)) - average;
-    const result_type magnitude = static_cast<result_type>(std::abs(delta));
-    total += magnitude * magnitude;
-  }
-  return total / static_cast<result_type>(size());
-}
-
-template <typename Tp, typename Ex, typename Lp>
-detail::reduction_real_type_t<typename ndarray<Tp, Ex, Lp>::value_type> ndarray<Tp, Ex, Lp>::std() const {
-  if (size() == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::std(): cannot reduce an empty array");
-  return std::sqrt(var());
-}
-
-template <typename Tp, typename Ex, typename Lp> bool ndarray<Tp, Ex, Lp>::any() const {
-  for (size_type i = 0; i < size(); ++i) {
-    const value_type& value = flat_unchecked(i);
-    if constexpr (requires {
-                    value.real();
-                    value.imag();
-                  }) {
-      if (value.real() != 0 || value.imag() != 0)
-        return true;
-    } else if (static_cast<bool>(value)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-template <typename Tp, typename Ex, typename Lp> bool ndarray<Tp, Ex, Lp>::all() const {
-  for (size_type i = 0; i < size(); ++i) {
-    const value_type& value = flat_unchecked(i);
-    if constexpr (requires {
-                    value.real();
-                    value.imag();
-                  }) {
-      if (value.real() == 0 && value.imag() == 0)
-        return false;
-    } else if (!static_cast<bool>(value)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-template <typename Tp, typename Ex, typename Lp>
-typename ndarray<Tp, Ex, Lp>::size_type ndarray<Tp, Ex, Lp>::argmin() const {
-  if (size() == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::argmin(): cannot reduce an empty array");
-  size_type result = 0;
-  for (size_type i = 1; i < size(); ++i)
-    if (detail::reduction_less(flat_unchecked(i), flat_unchecked(result)))
-      result = i;
-  return result;
-}
-
-template <typename Tp, typename Ex, typename Lp>
-typename ndarray<Tp, Ex, Lp>::size_type ndarray<Tp, Ex, Lp>::argmax() const {
-  if (size() == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::argmax(): cannot reduce an empty array");
-  size_type result = 0;
-  for (size_type i = 1; i < size(); ++i)
-    if (detail::reduction_less(flat_unchecked(result), flat_unchecked(i)))
-      result = i;
-  return result;
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::sum(::numcxx::index_type axis) const {
-  return reduce_axis_impl(
-      axis, "ndarray::sum(axis)", value_type{}, [](const value_type& x, size_type, size_type) { return x; },
-      std::plus<>{});
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::min(::numcxx::index_type axis) const {
-  return reduce_axis_impl(
-      axis, "ndarray::min(axis)", value_type{}, [](const value_type& x, size_type, size_type) { return x; },
-      [](const value_type& a, const value_type& b) { return detail::reduction_less(b, a) ? b : a; }, true);
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::max(::numcxx::index_type axis) const {
-  return reduce_axis_impl(
-      axis, "ndarray::max(axis)", value_type{}, [](const value_type& x, size_type, size_type) { return x; },
-      [](const value_type& a, const value_type& b) { return detail::reduction_less(a, b) ? b : a; }, true);
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::prod(::numcxx::index_type axis) const {
-  return reduce_axis_impl(
-      axis, "ndarray::prod(axis)", value_type{1}, [](const value_type& x, size_type, size_type) { return x; },
-      std::multiplies<>{});
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::mean(::numcxx::index_type axis) const {
-  using result_type = detail::reduction_mean_type_t<value_type>;
-  axis = normalize_reduction_axis(axis, "ndarray::mean(axis)");
-  const size_type count = static_cast<size_type>(extent(axis));
-  if (count == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::mean(axis): cannot reduce over empty axis");
-  auto result = reduce_axis_impl(
-      axis, "ndarray::mean(axis)", result_type{},
-      [](const value_type& x, size_type, size_type) { return static_cast<result_type>(x); }, std::plus<>{});
-  const result_type divisor = static_cast<result_type>(count);
-  for (size_type i = 0; i < result.size(); ++i)
-    result.flat_unchecked(i) /= divisor;
-  return result;
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::var(::numcxx::index_type axis) const {
-  using mean_type = detail::reduction_mean_type_t<value_type>;
-  using result_type = detail::reduction_real_type_t<value_type>;
-  axis = normalize_reduction_axis(axis, "ndarray::var(axis)");
-  const size_type count = static_cast<size_type>(extent(axis));
-  if (count == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::var(axis): cannot reduce over empty axis");
-  const auto averages = mean(axis);
-  auto result = reduce_axis_impl(
-      axis, "ndarray::var(axis)", result_type{},
-      [&](const value_type& x, size_type output_flat, size_type) {
-        const mean_type delta = static_cast<mean_type>(x) - averages.flat_unchecked(output_flat);
-        const result_type magnitude = static_cast<result_type>(std::abs(delta));
-        return magnitude * magnitude;
-      },
-      std::plus<>{});
-  const result_type divisor = static_cast<result_type>(count);
-  for (size_type i = 0; i < result.size(); ++i)
-    result.flat_unchecked(i) /= divisor;
-  return result;
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::std(::numcxx::index_type axis) const {
-  axis = normalize_reduction_axis(axis, "ndarray::std(axis)");
-  if (extent(axis) == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::std(axis): cannot reduce over empty axis");
-  auto result = var(axis);
-  for (size_type i = 0; i < result.size(); ++i)
-    result.flat_unchecked(i) = std::sqrt(result.flat_unchecked(i));
-  return result;
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::any(::numcxx::index_type axis) const {
-  return reduce_axis_impl(
-      axis, "ndarray::any(axis)", static_cast<unsigned char>(0),
-      [](const value_type& x, size_type, size_type) {
-        if constexpr (requires {
-                        x.real();
-                        x.imag();
-                      })
-          return static_cast<unsigned char>(x.real() != 0 || x.imag() != 0);
-        else
-          return static_cast<unsigned char>(static_cast<bool>(x));
-      },
-      [](unsigned char a, unsigned char b) { return static_cast<unsigned char>(a || b); });
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::all(::numcxx::index_type axis) const {
-  return reduce_axis_impl(
-      axis, "ndarray::all(axis)", static_cast<unsigned char>(1),
-      [](const value_type& x, size_type, size_type) {
-        if constexpr (requires {
-                        x.real();
-                        x.imag();
-                      })
-          return static_cast<unsigned char>(x.real() != 0 || x.imag() != 0);
-        else
-          return static_cast<unsigned char>(static_cast<bool>(x));
-      },
-      [](unsigned char a, unsigned char b) { return static_cast<unsigned char>(a && b); });
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::argmin(::numcxx::index_type axis) const {
-  using item_type = std::pair<value_type, size_type>;
-  axis = normalize_reduction_axis(axis, "ndarray::argmin(axis)");
-  if (extent(axis) == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::argmin(axis): cannot reduce over empty axis");
-  auto pairs = reduce_axis_impl(
-      axis, "ndarray::argmin(axis)", item_type{},
-      [](const value_type& x, size_type, size_type reduced) { return item_type{x, reduced}; },
-      [](const item_type& a, const item_type& b) { return detail::reduction_less(b.first, a.first) ? b : a; }, true);
-  ndarray<size_type, typename decltype(pairs)::extents_type> result(pairs.extents());
-  for (size_type i = 0; i < result.size(); ++i)
-    result.flat_unchecked(i) = pairs.flat_unchecked(i).second;
-  return result;
-}
-
-template <typename Tp, typename Ex, typename Lp> auto ndarray<Tp, Ex, Lp>::argmax(::numcxx::index_type axis) const {
-  using item_type = std::pair<value_type, size_type>;
-  axis = normalize_reduction_axis(axis, "ndarray::argmax(axis)");
-  if (extent(axis) == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::argmax(axis): cannot reduce over empty axis");
-  auto pairs = reduce_axis_impl(
-      axis, "ndarray::argmax(axis)", item_type{},
-      [](const value_type& x, size_type, size_type reduced) { return item_type{x, reduced}; },
-      [](const item_type& a, const item_type& b) { return detail::reduction_less(a.first, b.first) ? b : a; }, true);
-  ndarray<size_type, typename decltype(pairs)::extents_type> result(pairs.extents());
-  for (size_type i = 0; i < result.size(); ++i)
-    result.flat_unchecked(i) = pairs.flat_unchecked(i).second;
-  return result;
-}
-
 template <typename Tp, typename Ex, typename Lp> auto gslice_view<Tp, Ex, Lp>::eval() const {
   using result_type = ndarray<value_type, dextents<rank()>, default_layout>;
   auto result = [&]<size_type... Is>(std::index_sequence<Is...>) {
@@ -2734,60 +2600,21 @@ public:
     return res;
   }
 
-  [[nodiscard]] auto prod() const { return eval().prod(); }
-  [[nodiscard]] auto mean() const { return eval().mean(); }
-  [[nodiscard]] auto var() const { return eval().var(); }
-  [[nodiscard]] auto std() const { return eval().std(); }
-  [[nodiscard]] bool any() const { return eval().any(); }
-  [[nodiscard]] bool all() const { return eval().all(); }
-  [[nodiscard]] auto argmin() const { return eval().argmin(); }
-  [[nodiscard]] auto argmax() const { return eval().argmax(); }
-
-  [[nodiscard]] auto sum(::numcxx::index_type axis) const { return eval().sum(axis); }
-  [[nodiscard]] auto min(::numcxx::index_type axis) const { return eval().min(axis); }
-  [[nodiscard]] auto max(::numcxx::index_type axis) const { return eval().max(axis); }
-  [[nodiscard]] auto prod(::numcxx::index_type axis) const { return eval().prod(axis); }
-  [[nodiscard]] auto mean(::numcxx::index_type axis) const { return eval().mean(axis); }
-  [[nodiscard]] auto var(::numcxx::index_type axis) const { return eval().var(axis); }
-  [[nodiscard]] auto std(::numcxx::index_type axis) const { return eval().std(axis); }
-  [[nodiscard]] auto any(::numcxx::index_type axis) const { return eval().any(axis); }
-  [[nodiscard]] auto all(::numcxx::index_type axis) const { return eval().all(axis); }
-  [[nodiscard]] auto argmin(::numcxx::index_type axis) const { return eval().argmin(axis); }
-  [[nodiscard]] auto argmax(::numcxx::index_type axis) const { return eval().argmax(axis); }
-
   [[nodiscard]] constexpr size_type size() const noexcept { return expr_.size(); }
   [[nodiscard]] constexpr bool empty() const noexcept { return expr_.empty(); }
   [[nodiscard]] constexpr const extents_type& extents() const noexcept { return expr_.extents(); }
 
-  value_type sum() const {
-    const size_type n = size();
-    value_type r = n ? flat_unchecked(0) : value_type();
-    for (size_type i = 1; i < n; ++i)
-      r += flat_unchecked(i);
-    return r;
-  }
-
-  value_type min() const {
-    const size_type n = size();
-    value_type r = n ? flat_unchecked(0) : value_type();
-    for (size_type i = 1; i < n; ++i) {
-      const value_type x = flat_unchecked(i);
-      if (x < r)
-        r = x;
-    }
-    return r;
-  }
-
-  value_type max() const {
-    const size_type n = size();
-    value_type r = n ? flat_unchecked(0) : value_type();
-    for (size_type i = 1; i < n; ++i) {
-      const value_type x = flat_unchecked(i);
-      if (r < x)
-        r = x;
-    }
-    return r;
-  }
+  [[nodiscard]] value_type sum() const { return detail::reduce_sum(*this); }
+  [[nodiscard]] value_type min() const { return detail::reduce_min(*this); }
+  [[nodiscard]] value_type max() const { return detail::reduce_max(*this); }
+  [[nodiscard]] value_type prod() const { return detail::reduce_prod(*this); }
+  [[nodiscard]] detail::reduction_mean_type_t<value_type> mean() const { return detail::reduce_mean(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> var() const { return detail::reduce_var(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> std() const { return detail::reduce_std(*this); }
+  [[nodiscard]] size_type argmin() const { return detail::reduce_argmin(*this); }
+  [[nodiscard]] size_type argmax() const { return detail::reduce_argmax(*this); }
+  [[nodiscard]] bool any() const { return detail::reduce_any(*this); }
+  [[nodiscard]] bool all() const { return detail::reduce_all(*this); }
 
   template <template <class> class Op> auto apply_unary_op() const {
     return detail::make_unary_op<Op<value_type>>(*this);

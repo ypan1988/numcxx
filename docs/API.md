@@ -152,13 +152,11 @@ assignment requires the destination shape to match.
 <a id="reductions"></a>
 ## Reductions
 
-`ndarray` provides full-array reductions (`sum`, `min`, `max`, `prod`, `mean`,
-`var`, `std`, `any`, `all`, `argmin`, and `argmax`) and single-axis overloads
-that take an `index_type`. Axis reductions remove the selected dimension and
-return an owning `ndarray` in the default layout. Negative axes count from the
-last dimension; an out-of-range axis throws `std::out_of_range` when exceptions
-are enabled. `gslice_view` and value expressions provide these reductions by
-evaluating to an `ndarray` first.
+`ndarray`, `gslice_view`, `indirect_view`, `mask_view`, and value expressions
+provide whole-array reductions (`sum`, `min`, `max`, `prod`, `mean`, `var`,
+`std`, `any`, `all`, `argmin`, and `argmax`). Reductions traverse their inputs
+directly; views and expressions do not need to be evaluated into a temporary
+array first. Axis-based reductions are not part of this API.
 
 - `mean` returns a floating-point result for integral inputs. `var` uses
   population variance (`ddof = 0`); complex input produces real variance and
@@ -167,12 +165,13 @@ evaluating to an `ndarray` first.
   while empty `prod` is `1`.
 - `mean`, `var`, `std`, `argmin`, and `argmax` throw `std::runtime_error` when
   no elements are available to reduce.
-- `argmin` and `argmax` return the first matching index in logical
-  default-layout order for full reductions, or the index within the selected
-  axis for axis reductions.
-- `any` and `all` treat nonzero values as true. Full reductions return `bool`;
-  axis reductions return an unsigned-char array containing only `0` and `1`.
-  Empty inputs follow the logical identities: `any` is false and `all` is true.
+- `argmin` and `argmax` return the first matching index in `flat_unchecked()`
+  order: C-order for `layout_right` and F-order for `layout_left`. This
+  layout-aware order differs from NumPy's fixed C-order flat indices. Existing
+  complex ordering and NaN comparison behavior are retained rather than made
+  NumPy-compatible.
+- `any` and `all` treat nonzero values as true and return `bool`. Empty inputs
+  follow the logical identities: `any` is false and `all` is true.
 - `bvec`, `bmat`, and `bcube` are dynamic `unsigned char` arrays intended for
   logical values; zero means false and nonzero means true.
 
