@@ -25,14 +25,10 @@
 #include <cstdlib> // std::abort
 #include <functional>
 #include <initializer_list>
-#include <limits>
-#include <memory>
-#include <numeric>
 #include <optional>
 #include <source_location>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -325,16 +321,6 @@ template <typename Tp                  > struct nested_initializer_list<Tp, 0> {
 template <typename Tp, std::size_t Rank>  using nested_initializer_list_t = typename nested_initializer_list<Tp, Rank>::type;
 } // namespace detail
 
-namespace detail {
-namespace indexing {
-template <class MdSpan, class... Idxs> requires all_scalar_indices<Idxs...>
-[[nodiscard]] decltype(auto) get_element(MdSpan&& src,                                                        Idxs&&... idxs);
-template <class MdSpan, class... Idxs> requires all_scalar_indices<Idxs...>
-[[nodiscard]] decltype(auto) get_element(MdSpan&& src, const std::array<bool, sizeof...(Idxs)>& reverse_dims, Idxs&&... idxs);
-} // namespace indexing
-
-} // namespace detail
-
 // [numcxx.slice]
 /// A NumPy-style slice `start:stop:step`
 class slice {
@@ -451,7 +437,6 @@ public:
 
   [[nodiscard]] constexpr const mdspan_type& source() const noexcept { return src_; }
   [[nodiscard]] constexpr       mdspan_type& source()       noexcept { return src_; }
-  [[nodiscard]] constexpr         size_type    size() const noexcept { return static_cast<size_type>(src_.size()); }
   [[nodiscard]] constexpr         size_type  extent(size_type axis) const noexcept { return static_cast<size_type>(src_.extent(axis)); }
 
   [[nodiscard]] constexpr bool   is_flat_contiguous() const noexcept { return flat_contiguous_; }
@@ -946,7 +931,6 @@ public:
   [[nodiscard]] size_type argmax() const { return detail::reduce_argmax(*this); }
   [[nodiscard]] bool any() const { return detail::reduce_any(*this); }
   [[nodiscard]] bool all() const { return detail::reduce_all(*this); }
-  // void resize(size_type n, value_type x = value_type());
 
 private:
   template <class, class, class> friend class       ndarray;
@@ -998,14 +982,7 @@ private:
 private:
   mdarray_type elem_;
   detail::indexing::mdspan_desc<mdspan_type> desc_{to_mdspan()};
-
-  // std::vector<size_type> logical_offset_;
 };
-
-// template <class Tp, size_type _Size>
-// ndarray(const Tp(&)[_Size], size_type) -> ndarray<Tp>;
-
-// extern template void ndarray<size_type>::resize(size_type, size_type);
 
 // [numcxx.gslice_view]
 template <class ElementType, class Extents, class LayoutPolicy = default_layout> class gslice_view {
@@ -1202,13 +1179,6 @@ private:
     return offsets;
   }
 
-  template <typename Iterator> std::vector<size_type> resolve_indirect_offsets(Iterator first, Iterator last) const {
-    std::vector<size_type> offsets(first, last);
-    for (auto& offset : offsets)
-      offset = desc_.calc_flat_offset(offset);
-    return offsets;
-  }
-
   template <template <class> class Op> auto apply_unary_op() const {
     return detail::make_unary_op<Op<value_type>>(*this);
   }
@@ -1286,7 +1256,6 @@ public:
   [[nodiscard]] size_type base_offset() const noexcept { return base_offset_; }
   [[nodiscard]] const index_mappings_type& index_mappings() const noexcept { return index_mappings_; }
   [[nodiscard]] const std::array<size_type, Rank>& axis_offsets() const noexcept { return axis_offsets_; }
-  [[nodiscard]] const std::array<size_type, Rank>& view_extents() const noexcept { return view_extents_; }
   [[nodiscard]] const std::array<size_type, Rank>& strides() const noexcept { return strides_; }
 
   size_type physical_offset(size_type i) const noexcept {
@@ -1558,7 +1527,6 @@ public:
   
   data_handle_type offset(const data_handle_type p, const size_type i) const noexcept { return p + indices_[i]         ; }
   friend bool operator==(const mask_accessor &a, const mask_accessor &b)   noexcept { return a.indices_ == b.indices_; }
-  friend bool operator!=(const mask_accessor &a, const mask_accessor &b)   noexcept { return        !(a == b)        ; }
 
 private:
   std::vector<size_type> indices_;
@@ -1765,20 +1733,6 @@ template <std::size_t N, typename List> bool check_non_jagged(const List& list) 
   return true;
 }
 
-template <typename T, typename Vec> void add_list(const T* first, const T* last, Vec& vec) {
-  vec.insert(vec.end(), first, last);
-}
-
-template <typename T, typename Vec>
-void add_list(const std::initializer_list<T>* first, const std::initializer_list<T>* last, Vec& vec) {
-  for (; first != last; ++first)
-    add_list(first->begin(), first->end(), vec);
-}
-
-template <typename T, typename Vec> void insert_flat(std::initializer_list<T> list, Vec& vec) {
-  add_list(list.begin(), list.end(), vec);
-}
-
 template <typename T, typename Iter> void copy_list(const T* first, const T* last, Iter& iter) {
   iter = std::copy(first, last, iter);
 }
@@ -1922,31 +1876,6 @@ constexpr auto slice::normalize(size_type dim_len) const noexcept -> normalized_
 
 namespace detail {
 namespace indexing {
-// Element access with no reversed source dimensions.
-template <class MdSpan, class... Idxs>
-  requires all_scalar_indices<Idxs...>
-[[nodiscard]] decltype(auto) get_element(MdSpan&& src, Idxs&&... idxs) {
-  auto helper = [&]<std::size_t... Is>(std::index_sequence<Is...>) -> decltype(auto) {
-    const std::array<size_type, sizeof...(Idxs)> dims = {static_cast<size_type>(src.extent(Is))...};
-    return std::forward<MdSpan>(src)(normalize_index(static_cast<index_type>(idxs), dims[Is])...);
-  };
-
-  return helper(std::make_index_sequence<sizeof...(Idxs)>{});
-}
-
-// Element access with reversed source dimensions.
-template <class MdSpan, class... Idxs>
-  requires all_scalar_indices<Idxs...>
-[[nodiscard]] decltype(auto) get_element(MdSpan&& src, const std::array<bool, sizeof...(Idxs)>& reverse_dims,
-                                         Idxs&&... idxs) {
-  auto helper = [&]<std::size_t... Is>(std::index_sequence<Is...>) -> decltype(auto) {
-    const std::array<size_type, sizeof...(Idxs)> dims = {static_cast<size_type>(src.extent(Is))...};
-    return std::forward<MdSpan>(src)(normalize_index(static_cast<index_type>(idxs), dims[Is], reverse_dims[Is])...);
-  };
-
-  return helper(std::make_index_sequence<sizeof...(Idxs)>{});
-}
-
 // Convert a scalar index to a submdspan index argument.
 inline size_type to_submdspan_arg(index_type idx, size_type dim_len, bool& is_index, bool& reversed,
                                   bool src_reversed = false) {
@@ -1960,10 +1889,6 @@ inline auto to_submdspan_arg(const slice& s, size_type dim_len, bool& is_index, 
                              bool src_reversed = false) {
   NUMCXX_ASSERT(s.is_valid(), "invalid slice");
   is_index = false;
-  // TODO: Optimize the common case for std::pair with step == 1 ?
-  // if (s.step() == 1) {
-  //   reversed = src_reversed;
-  // }
 
   // std::extent_slice only represents forward slices.
   const auto ns = s.normalize(dim_len);
@@ -2122,27 +2047,10 @@ auto make_gslice_view_padded_with_reverse_dims(MdSpan&& src, const std::array<bo
   }
 }
 
-template <class T> std::vector<size_type> to_indices_vector(const T& arg) {
-  if constexpr (requires {
-                  arg.data();
-                  arg.size();
-                }) {
-    if (arg.size() == 0)
-      return {};
-    return std::vector<size_type>(arg.data(), arg.data() + arg.size());
-  } else if constexpr (requires {
-                         arg.begin();
-                         arg.end();
-                       }) {
-    return std::vector<size_type>(arg.begin(), arg.end());
-  } else {
-    std::vector<size_type> res;
-    res.reserve(std::size(arg));
-    for (auto v : arg) {
-      res.push_back(static_cast<size_type>(v));
-    }
-    return res;
-  }
+inline std::vector<size_type> to_indices_vector(const uvec& arg) {
+  if (arg.empty())
+    return {};
+  return std::vector<size_type>(arg.data(), arg.data() + arg.size());
 }
 
 template <class PaddedTuple, std::size_t... Is> constexpr size_type count_scalars_impl(std::index_sequence<Is...>) {
@@ -2628,14 +2536,12 @@ public:
   using element_type = Tp;
   using value_type = std::remove_cv_t<Tp>;
 
-  explicit nc_scalar_expr(const value_type& t, size_type s) : t_(t), s_(s) {}
+  explicit nc_scalar_expr(const value_type& t) : t_(t) {}
   [[nodiscard]] value_type flat(size_type) const { return t_; }
   [[nodiscard]] value_type flat_unchecked(size_type) const { return t_; }
-  size_type size() const { return s_; }
 
 private:
   value_type t_;
-  size_type s_;
 };
 
 namespace detail {
@@ -2762,32 +2668,18 @@ template <class Tp, class Ex, class Lp> inline void ndarray<Tp, Ex, Lp>::swap(nd
   std::swap(elem_, v.elem_);
 }
 
-// template <class Tp, class Ex, class Lp>
-// void ndarray<Tp, Ex, Lp>::resize(size_type n, value_type x) {
-//     __clear(size());
-//     if (n) {
-//         begin_ = end_ = allocator<value_type>().allocate(n);
-//         auto __guard = std::__make_exception_guard([&] { __clear(n); });
-//         for (size_type __n_left = n; __n_left; --__n_left, ++end_)
-//             ::new ((void*)end_) value_type(x);
-//         __guard.__complete();
-//     }
-// }
-
 template <class Tp, class Ex, class Lp> inline void swap(ndarray<Tp, Ex, Lp>& x, ndarray<Tp, Ex, Lp>& y) noexcept {
   x.swap(y);
 }
 
 namespace detail {
 template <class Op, class Expr> inline auto make_unary_op(const Expr& x) {
-  using value_type = typename Expr::value_type;
   using OpType = nc_unary_op<Op, Expr>;
   OpType node(Op{}, x);
   return nc_val_expr<OpType>(node);
 }
 
 template <class Op, class Expr1, class Expr2> inline auto make_expr_expr(const Expr1& x, const Expr2& y) {
-  using value_type = typename Expr1::value_type;
   using OpType = nc_binary_op<Op, Expr1, Expr2>;
   OpType node(Op{}, x, y);
   return nc_val_expr<OpType>(node);
@@ -2796,14 +2688,14 @@ template <class Op, class Expr1, class Expr2> inline auto make_expr_expr(const E
 template <class Op, class Expr> inline auto make_expr_scalar(const Expr& x, const auto& y) {
   using scalar_type = std::remove_cvref_t<decltype(y)>;
   using OpType = nc_binary_op<Op, Expr, nc_scalar_expr<scalar_type>>;
-  OpType node(Op{}, x, nc_scalar_expr<scalar_type>(y, x.size()));
+  OpType node(Op{}, x, nc_scalar_expr<scalar_type>(y));
   return nc_val_expr<OpType>(node);
 }
 
 template <class Op, class Expr> inline auto make_scalar_expr(const auto& x, const Expr& y) {
   using scalar_type = std::remove_cvref_t<decltype(x)>;
   using OpType = nc_binary_op<Op, nc_scalar_expr<scalar_type>, Expr>;
-  OpType node(Op{}, nc_scalar_expr<scalar_type>(x, y.size()), y);
+  OpType node(Op{}, nc_scalar_expr<scalar_type>(x), y);
   return nc_val_expr<OpType>(node);
 }
 
