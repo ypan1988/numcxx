@@ -146,13 +146,6 @@ TEST(ElementAccess, CheckedLinearAccessUsesStandardizedOutOfRangeErrors) {
     EXPECT_STREQ(e.what(), "ndarray::flat: index 3 out of bounds for size 3");
   }
 
-  try {
-    (void)a.flat(a.size());
-    FAIL() << "Expected ndarray::flat to throw";
-  } catch (const std::out_of_range& e) {
-    EXPECT_STREQ(e.what(), "ndarray::flat: index 3 out of bounds for size 3");
-  }
-
   auto view = a(slice{0, 2});
   try {
     (void)view.flat(view.size());
@@ -285,18 +278,3 @@ TEST(ElementAccess, StepSlice) {
   EXPECT_EQ(v(0), 10);
   EXPECT_EQ(v(1), 12);
 }
-
-///* ============================================================
-// * Reverse slicing (negative step)
-// * ============================================================ */
-//
-//TEST(ElementAccess, ReverseSlice) {
-//  numcxx::imat a(3, 4);
-//  fill_2d(a);
-//
-//  auto v = a(1, slice{std::nullopt, std::nullopt, -1});
-//
-//  EXPECT_EQ(v.extent(0), 4);
-//  EXPECT_EQ(v(0), 13);
-//  EXPECT_EQ(v(3), 10);
-//}
