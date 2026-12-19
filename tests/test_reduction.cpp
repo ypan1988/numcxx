@@ -37,6 +37,61 @@ TEST(NdarrayReductionTest, WholeArrayOperationsRespectStorageLayout) {
   EXPECT_EQ(right.argmax(), left.argmax());
 }
 
+TEST(NdarrayReductionTest, AxisOperationsRespectStorageLayoutAndSemantics) {
+  numcxx::ndarray<int, numcxx::dextents<2>, numcxx::layout_right> right(2, 3);
+  numcxx::ndarray<int, numcxx::dextents<2>, numcxx::layout_left> left(2, 3);
+  fill_matrix(right);
+  fill_matrix(left);
+
+  const auto sum0 = right.sum(0);
+  const auto sum1 = right.sum(-1);
+  EXPECT_EQ(sum0.flat(0), 5);
+  EXPECT_EQ(sum0.flat(1), 7);
+  EXPECT_EQ(sum0.flat(2), 8);
+  EXPECT_EQ(sum1.flat(0), 5);
+  EXPECT_EQ(sum1.flat(1), 15);
+  EXPECT_EQ(right.min(0).flat(2), 2);
+  EXPECT_EQ(right.max(0).flat(0), 4);
+  EXPECT_EQ(right.prod(1).flat(1), 120);
+  EXPECT_DOUBLE_EQ(right.mean(1).flat(0), 5.0 / 3.0);
+  EXPECT_NEAR(right.var(1).flat(0), 2.0 / 9.0, 1e-12);
+  EXPECT_NEAR(right.std(1).flat(1), std::sqrt(2.0 / 3.0), 1e-12);
+  EXPECT_EQ(right.argmin(1).flat(0), 0);
+  EXPECT_EQ(right.argmax(1).flat(0), 1);
+  EXPECT_EQ(right.argmax(1).flat(1), 2);
+
+  EXPECT_EQ(right.sum(0).flat(1), left.sum(0).flat(1));
+  EXPECT_EQ(right.min(1).flat(0), left.min(1).flat(0));
+  EXPECT_EQ(right.argmax(0).flat(2), left.argmax(0).flat(2));
+
+  const auto any0 = right.any(0);
+  static_assert(std::is_same_v<typename decltype(any0)::value_type, unsigned char>);
+  EXPECT_EQ(any0.flat(0), 1);
+  EXPECT_EQ(right.all(1).flat(1), 1);
+
+  EXPECT_THROW(static_cast<void>(right.sum(2)), std::out_of_range);
+  EXPECT_THROW(static_cast<void>(right.max(-3)), std::out_of_range);
+}
+
+TEST(NdarrayReductionTest, AxisReductionsHandleEmptyAxesAndForwarding) {
+  numcxx::ndarray<int, numcxx::dextents<2>> empty(2, 0);
+  EXPECT_EQ(empty.sum(1).flat(0), 0);
+  EXPECT_EQ(empty.prod(1).flat(1), 1);
+  EXPECT_EQ(empty.min(1).flat(0), 0);
+  EXPECT_EQ(empty.max(1).flat(1), 0);
+  EXPECT_EQ(empty.any(1).flat(0), 0);
+  EXPECT_EQ(empty.all(1).flat(0), 1);
+  EXPECT_THROW(static_cast<void>(empty.mean(1)), std::runtime_error);
+  EXPECT_THROW(static_cast<void>(empty.argmin(1)), std::runtime_error);
+
+  numcxx::imat matrix(2, 3);
+  fill_matrix(matrix);
+  auto sliced = matrix(numcxx::slice({}, {}, -1), numcxx::full_extent);
+  EXPECT_EQ(sliced.sum(0).flat(0), matrix.sum(0).flat(0));
+  EXPECT_EQ((matrix + matrix).sum(1).flat(1), 30);
+  EXPECT_DOUBLE_EQ((matrix * 2).mean(0).flat(2), 8.0);
+}
+
 TEST(NdarrayReductionTest, ArgIndicesFollowDefaultLayoutForNestedIndirectViews) {
   numcxx::ndarray<int, numcxx::dextents<2>, numcxx::layout_left> values(2, 3);
   values(0, 0) = 5;
@@ -91,6 +146,12 @@ TEST(NdarrayReductionTest, ComplexStatistics) {
   EXPECT_EQ(values.mean(), std::complex<double>(2.0, 2.0));
   EXPECT_DOUBLE_EQ(values.var(), 2.0);
   EXPECT_DOUBLE_EQ(values.std(), std::sqrt(2.0));
+  EXPECT_EQ(values.mean(0).flat(0), std::complex<double>(2.0, 2.0));
+  EXPECT_DOUBLE_EQ(values.var(0).flat(0), 2.0);
+  EXPECT_EQ(values.min(0).flat(0), values[0]);
+  EXPECT_EQ(values.max(0).flat(0), values[1]);
+  EXPECT_EQ(values.argmin(0).flat(0), 0);
+  EXPECT_EQ(values.argmax(0).flat(0), 1);
   EXPECT_EQ(values.argmin(), 0);
   EXPECT_EQ(values.argmax(), 1);
 }
@@ -170,6 +231,8 @@ TEST(NdarrayReductionTest, HigherRankAndViewExpressionForwarding) {
   for (numcxx::size_type i = 0; i < cube.size(); ++i)
     cube.flat(i) = static_cast<int>(i + 1);
   EXPECT_EQ(cube.sum(), 36);
+  EXPECT_EQ(cube.sum(1).flat(0), 4);
+  EXPECT_EQ(cube.sum(-2).flat(3), 14);
 
   numcxx::imat matrix(2, 3);
   fill_matrix(matrix);
