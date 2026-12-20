@@ -2757,46 +2757,46 @@ template <class T, class U> using promoted_type_t = typename promoted_type<T, U>
     return detail::make_scalar_expr<FUNCTOR<value_type>>(x, y);                \
   }
 
-  template <class Tp> struct nc_bit_shift_left  { Tp operator()(const Tp &x, const Tp &y) const { return x << y; } };
-  template <class Tp> struct nc_bit_shift_right { Tp operator()(const Tp &x, const Tp &y) const { return x >> y; } };
+template <class Tp> struct nc_bit_shift_left  { Tp operator()(const Tp &x, const Tp &y) const { return x << y; } };
+template <class Tp> struct nc_bit_shift_right { Tp operator()(const Tp &x, const Tp &y) const { return x >> y; } };
 
-  template <class Tp> struct nc_abs_expr   { Tp operator()(const Tp& x) const { return std::abs  (x); } };
-  template <class Tp> struct nc_acos_expr  { Tp operator()(const Tp& x) const { return std::acos (x); } };
-  template <class Tp> struct nc_asin_expr  { Tp operator()(const Tp& x) const { return std::asin (x); } };
-  template <class Tp> struct nc_atan_expr  { Tp operator()(const Tp& x) const { return std::atan (x); } };
-  template <class Tp> struct nc_cos_expr   { Tp operator()(const Tp& x) const { return std::cos  (x); } };
-  template <class Tp> struct nc_cosh_expr  { Tp operator()(const Tp& x) const { return std::cosh (x); } };
-  template <class Tp> struct nc_exp_expr   { Tp operator()(const Tp& x) const { return std::exp  (x); } };
-  template <class Tp> struct nc_log_expr   { Tp operator()(const Tp& x) const { return std::log  (x); } };
-  template <class Tp> struct nc_log10_expr { Tp operator()(const Tp& x) const { return std::log10(x); } };
-  template <class Tp> struct nc_sin_expr   { Tp operator()(const Tp& x) const { return std::sin  (x); } };
-  template <class Tp> struct nc_sinh_expr  { Tp operator()(const Tp& x) const { return std::sinh (x); } };
-  template <class Tp> struct nc_sqrt_expr  { Tp operator()(const Tp& x) const { return std::sqrt (x); } };
-  template <class Tp> struct nc_tan_expr   { Tp operator()(const Tp& x) const { return std::tan  (x); } };
-  template <class Tp> struct nc_tanh_expr  { Tp operator()(const Tp& x) const { return std::tanh (x); } };
+template <class Tp> struct nc_abs_expr   { Tp operator()(const Tp& x) const { return std::abs  (x); } };
+template <class Tp> struct nc_acos_expr  { Tp operator()(const Tp& x) const { return std::acos (x); } };
+template <class Tp> struct nc_asin_expr  { Tp operator()(const Tp& x) const { return std::asin (x); } };
+template <class Tp> struct nc_atan_expr  { Tp operator()(const Tp& x) const { return std::atan (x); } };
+template <class Tp> struct nc_cos_expr   { Tp operator()(const Tp& x) const { return std::cos  (x); } };
+template <class Tp> struct nc_cosh_expr  { Tp operator()(const Tp& x) const { return std::cosh (x); } };
+template <class Tp> struct nc_exp_expr   { Tp operator()(const Tp& x) const { return std::exp  (x); } };
+template <class Tp> struct nc_log_expr   { Tp operator()(const Tp& x) const { return std::log  (x); } };
+template <class Tp> struct nc_log10_expr { Tp operator()(const Tp& x) const { return std::log10(x); } };
+template <class Tp> struct nc_sin_expr   { Tp operator()(const Tp& x) const { return std::sin  (x); } };
+template <class Tp> struct nc_sinh_expr  { Tp operator()(const Tp& x) const { return std::sinh (x); } };
+template <class Tp> struct nc_sqrt_expr  { Tp operator()(const Tp& x) const { return std::sqrt (x); } };
+template <class Tp> struct nc_tan_expr   { Tp operator()(const Tp& x) const { return std::tan  (x); } };
+template <class Tp> struct nc_tanh_expr  { Tp operator()(const Tp& x) const { return std::tanh (x); } };
 
-  template <class Tp> struct nc_atan2_expr { Tp operator()(const Tp& x, const Tp& y) const { return std::atan2(x, y); } };
-  template <class Tp> struct nc_pow_expr   { Tp operator()(const Tp& x, const Tp& y) const { return std::pow  (x, y); } };
+template <class Tp> struct nc_atan2_expr { Tp operator()(const Tp& x, const Tp& y) const { return std::atan2(x, y); } };
+template <class Tp> struct nc_pow_expr   { Tp operator()(const Tp& x, const Tp& y) const { return std::pow  (x, y); } };
 
-  // Real-valued defaults.
-  template <class Tp> struct nc_conj_expr  { Tp operator()(const Tp& x) const { return x; } };
-  template <class Tp> struct nc_real_expr  { Tp operator()(const Tp& x) const { return x; } };
-  template <class Tp> struct nc_imag_expr  { Tp operator()(const Tp& x) const { return Tp{}; } };
-  template <class Tp> struct nc_arg_expr   { Tp operator()(const Tp& x) const { return std::arg(std::complex<Tp>(x)); } };
-  template <class Tp> struct nc_less_expr          { bool operator()(const Tp& x, const Tp& y) const { return detail::reduction_less(x, y); } };
-  template <class Tp> struct nc_less_equal_expr    { bool operator()(const Tp& x, const Tp& y) const { return x <= y; } };
-  template <class Tp> struct nc_greater_expr       { bool operator()(const Tp& x, const Tp& y) const { return x > y; } };
-  template <class Tp> struct nc_greater_equal_expr { bool operator()(const Tp& x, const Tp& y) const { return x >= y; } };
+// Real-valued defaults.
+template <class Tp> struct nc_conj_expr  { Tp operator()(const Tp& x) const { return x   ; } };
+template <class Tp> struct nc_real_expr  { Tp operator()(const Tp& x) const { return x   ; } };
+template <class Tp> struct nc_imag_expr  { Tp operator()(const Tp& x) const { return Tp{}; } };
+template <class Tp> struct nc_arg_expr   { Tp operator()(const Tp& x) const { return std::arg(std::complex<Tp>(x)); } };
+template <class Tp> struct nc_less_expr          { bool operator()(const Tp& x, const Tp& y) const { return detail::reduction_less(x, y); } };
+template <class Tp> struct nc_less_equal_expr    { bool operator()(const Tp& x, const Tp& y) const { return x <= y; } };
+template <class Tp> struct nc_greater_expr       { bool operator()(const Tp& x, const Tp& y) const { return x > y; } };
+template <class Tp> struct nc_greater_equal_expr { bool operator()(const Tp& x, const Tp& y) const { return x >= y; } };
 
-  // Complex specializations.
-  template <class T> struct nc_abs_expr<std::complex<T>>        { T operator()(const std::complex<T>& x) const { return std::abs(x); } };
-  template <class T> struct nc_conj_expr<std::complex<T>>        { std::complex<T> operator()(const std::complex<T>& x) const { return std::conj(x); } };
-  template <class T> struct nc_real_expr<std::complex<T>>        { T operator()(const std::complex<T>& x) const { return x.real(); } };
-  template <class T> struct nc_imag_expr<std::complex<T>>        { T operator()(const std::complex<T>& x) const { return x.imag(); } };
-  template <class T> struct nc_arg_expr<std::complex<T>>         { T operator()(const std::complex<T>& x) const { return std::arg(x); } };
-  template <class T> struct nc_less_equal_expr<std::complex<T>>  { bool operator()(const std::complex<T>& x, const std::complex<T>& y) const { return detail::reduction_less(x, y) || x == y; } };
-  template <class T> struct nc_greater_expr<std::complex<T>>     { bool operator()(const std::complex<T>& x, const std::complex<T>& y) const { return detail::reduction_less(y, x); } };
-  template <class T> struct nc_greater_equal_expr<std::complex<T>> { bool operator()(const std::complex<T>& x, const std::complex<T>& y) const { return detail::reduction_less(y, x) || x == y; } };
+// Complex specializations.
+template <class Tp> struct nc_abs_expr          <std::complex<Tp>> { Tp operator()(const std::complex<Tp>& x) const { return std::abs(x); } };
+template <class Tp> struct nc_conj_expr         <std::complex<Tp>> { std::complex<Tp> operator()(const std::complex<Tp>& x) const { return std::conj(x); } };
+template <class Tp> struct nc_real_expr         <std::complex<Tp>> { Tp operator()(const std::complex<Tp>& x) const { return x.real(); } };
+template <class Tp> struct nc_imag_expr         <std::complex<Tp>> { Tp operator()(const std::complex<Tp>& x) const { return x.imag(); } };
+template <class Tp> struct nc_arg_expr          <std::complex<Tp>> { Tp operator()(const std::complex<Tp>& x) const { return std::arg(x); } };
+template <class Tp> struct nc_less_equal_expr   <std::complex<Tp>> { bool operator()(const std::complex<Tp>& x, const std::complex<Tp>& y) const { return detail::reduction_less(x, y) || x == y; } };
+template <class Tp> struct nc_greater_expr      <std::complex<Tp>> { bool operator()(const std::complex<Tp>& x, const std::complex<Tp>& y) const { return detail::reduction_less(y, x)          ; } };
+template <class Tp> struct nc_greater_equal_expr<std::complex<Tp>> { bool operator()(const std::complex<Tp>& x, const std::complex<Tp>& y) const { return detail::reduction_less(y, x) || x == y; } };
 
 // applies binary operators to each element of two ndarrays, or a ndarray and a value
 NUMCXX_MAKE_BINARY_OP( +, std::plus         )
