@@ -10,6 +10,8 @@ TEST(NdarrayUnaryOpsTest, AbsBasic) {
   a(3) = 1.0;
   a(4) = 2.0;
 
+  static_assert(std::is_same_v<typename decltype(abs(a))::value_type, double>);
+
   numcxx::dvec b(5);
   b = abs(a); // ET: nc_unary_op<nc_abs_expr>
 
@@ -50,6 +52,34 @@ TEST(NdarrayUnaryOpsTest, ExpressionReadsUpdatedOperand) {
   EXPECT_DOUBLE_EQ(result(1), 4.0);
 }
 
+TEST(NdarrayUnaryOpsTest, RealSpecialFunctions) {
+  numcxx::dvec x(4);
+  x(0) = 1.0;
+  x(1) = 10.0;
+  x(2) = 100.0;
+  x(3) = 1000.0;
+
+  numcxx::dvec real_part(4);
+  numcxx::dvec imag_part(4);
+  numcxx::dvec conjugate(4);
+  numcxx::dvec logarithm(4);
+  numcxx::dvec phase(4);
+
+  real_part = real(x);
+  imag_part = imag(x);
+  conjugate = conj(x);
+  logarithm = log10(x);
+  phase = angle(x);
+
+  for (numcxx::size_type i = 0; i < x.size(); ++i) {
+    EXPECT_DOUBLE_EQ(real_part(i), x(i));
+    EXPECT_DOUBLE_EQ(imag_part(i), 0.0);
+    EXPECT_DOUBLE_EQ(conjugate(i), x(i));
+    EXPECT_NEAR(logarithm(i), static_cast<double>(i), 1e-12);
+    EXPECT_DOUBLE_EQ(phase(i), 0.0);
+  }
+}
+
 TEST(NdarrayUnaryOpsTest, ComplexFunctions) {
   numcxx::cx_dvec z(2);
   z(0) = {3.0, 4.0};
@@ -61,6 +91,8 @@ TEST(NdarrayUnaryOpsTest, ComplexFunctions) {
   numcxx::dvec phase(2);
   numcxx::cx_dvec conjugate(2);
   numcxx::cx_dvec logarithm(2);
+
+  static_assert(std::is_same_v<typename decltype(abs(z))::value_type, double>);
 
   magnitude = abs(z);
   real_part = real(z);
@@ -79,7 +111,7 @@ TEST(NdarrayUnaryOpsTest, ComplexFunctions) {
   EXPECT_DOUBLE_EQ(phase(1), std::atan2(2.0, -1.0));
   EXPECT_EQ(conjugate(0), (std::complex<double>(3.0, -4.0)));
   EXPECT_EQ(conjugate(1), (std::complex<double>(-1.0, -2.0)));
-  const auto expected_log = std::log(std::complex<double>(3.0, 4.0)) / std::log(std::complex<double>(10.0, 0.0));
+  const auto expected_log = std::log10(std::complex<double>(3.0, 4.0));
   EXPECT_NEAR(logarithm(0).real(), expected_log.real(), 1e-14);
   EXPECT_NEAR(logarithm(0).imag(), expected_log.imag(), 1e-14);
 }
@@ -102,17 +134,29 @@ TEST(NdarrayUnaryOpsTest, ComplexArithmeticPromotesRealOperands) {
 }
 
 TEST(NdarrayUnaryOpsTest, ComplexComparisonsAreLexicographic) {
-  numcxx::cx_dvec lhs(2);
-  numcxx::cx_dvec rhs(2);
+  numcxx::cx_dvec lhs(3);
+  numcxx::cx_dvec rhs(3);
   lhs(0) = {1.0, 2.0};
   rhs(0) = {1.0, 3.0};
   lhs(1) = {2.0, 0.0};
   rhs(1) = {1.0, 9.0};
+  lhs(2) = {4.0, 5.0};
+  rhs(2) = {4.0, 5.0};
 
   const auto less = lhs < rhs;
   const auto greater = lhs > rhs;
+  const auto less_equal = lhs <= rhs;
+  const auto greater_equal = lhs >= rhs;
   EXPECT_TRUE(less.flat(0));
   EXPECT_FALSE(less.flat(1));
+  EXPECT_FALSE(less.flat(2));
   EXPECT_FALSE(greater.flat(0));
   EXPECT_TRUE(greater.flat(1));
+  EXPECT_FALSE(greater.flat(2));
+  EXPECT_TRUE(less_equal.flat(0));
+  EXPECT_FALSE(less_equal.flat(1));
+  EXPECT_TRUE(less_equal.flat(2));
+  EXPECT_FALSE(greater_equal.flat(0));
+  EXPECT_TRUE(greater_equal.flat(1));
+  EXPECT_TRUE(greater_equal.flat(2));
 }
