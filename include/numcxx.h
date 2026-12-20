@@ -2550,12 +2550,12 @@ template <class Tp, class Ex, class Lp> struct nc_operand_storage<gslice_view<Tp
   using type = const gslice_view<Tp, Ex, Lp>&;
 };
 
-template <class Tp> struct nc_operand_storage<mask_view<Tp>> {
-  using type = const mask_view<Tp>&;
-};
-
 template <class Tp, class Ex, class Lp> struct nc_operand_storage<indirect_view<Tp, Ex, Lp>> {
   using type = const indirect_view<Tp, Ex, Lp>&;
+};
+
+template <class Tp> struct nc_operand_storage<mask_view<Tp>> {
+  using type = const mask_view<Tp>&;
 };
 
 template <class T> using nc_operand_storage_t = typename nc_operand_storage<std::remove_cvref_t<T>>::type;
