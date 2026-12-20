@@ -149,6 +149,12 @@ Value expressions can directly construct an `ndarray` or be assigned to an
 already-sized array. Construction deduces dynamic extents from the expression;
 assignment requires the destination shape to match.
 
+Expressions are lazy views over their operands. Keep operands alive and
+structurally unchanged until the expression is consumed; moving, reassigning,
+or otherwise reallocating an operand invalidates a stored expression. Element
+writes that do not reallocate storage are observed when the expression is
+evaluated.
+
 <a id="reductions"></a>
 ## Reductions
 

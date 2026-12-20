@@ -55,3 +55,22 @@ TEST(NdarrayETTest, ExpressionReadsUpdatedOperands) {
   EXPECT_DOUBLE_EQ(result(0), 52.0);
   EXPECT_DOUBLE_EQ(result(1), 22.0);
 }
+
+TEST(NdarrayETTest, InPlaceAssignmentSupportsAliasedOperands) {
+  constexpr numcxx::size_type n = 4097;
+  numcxx::dvec a(n), b(n);
+  for (numcxx::size_type i = 0; i < n; ++i) {
+    a(i) = static_cast<double>(i % 17) + 1.0;
+    b(i) = static_cast<double>(i % 13) - 6.0;
+  }
+
+  numcxx::dvec expected(n);
+  for (numcxx::size_type i = 0; i < n; ++i)
+    expected(i) = a(i) * b(i) + a(i);
+
+  // The destination pointer aliases a leaf of the cached expression.
+  a = a * b + a;
+
+  for (numcxx::size_type i = 0; i < n; ++i)
+    EXPECT_DOUBLE_EQ(a(i), expected(i));
+}

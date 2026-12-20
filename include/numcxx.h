@@ -919,8 +919,7 @@ public:
               (std::remove_cvref_t<Expr>::rank() == Extents::rank()))
   ndarray(const Expr &expr)
       : elem_(make_expression_storage(expr, std::make_index_sequence<extents_type::rank()>{})) {
-    for (size_type i = 0; i < size(); ++i)
-      flat_unchecked(i) = static_cast<value_type>(expr.flat_unchecked(i));
+    *this = expr;
   }
   ndarray(detail::nested_initializer_list_t<element_type, extents_type::rank()> list);
 
@@ -1103,9 +1102,16 @@ private:
   template <class Op, class Expr> ndarray& apply_expr_op(Op&& op, const Expr& expr) {
     detail::check_shape_match(*this, expr);
     const size_type n = size();
+    if constexpr (is_flat_contiguous()) {
+      auto* dst = data();
 #pragma omp simd
-    for (size_type i = 0; i < n; ++i)
-      op(flat_unchecked(i), expr.flat_unchecked(i));
+      for (size_type i = 0; i < n; ++i)
+        op(dst[i], expr.flat_unchecked(i));
+    } else {
+#pragma omp simd
+      for (size_type i = 0; i < n; ++i)
+        op(flat_unchecked(i), expr.flat_unchecked(i));
+    }
     return *this;
   }
 
@@ -2470,14 +2476,7 @@ public:
   auto operator!() const { return apply_unary_op<std::logical_not>     (); }
   // clang-format on
 
-  [[nodiscard]] auto eval() const {
-    ndarray_type res(extents());
-    const size_type n = res.size();
-    for (size_type i = 0; i < n; ++i) {
-      res.flat_unchecked(i) = flat_unchecked(i);
-    }
-    return res;
-  }
+  [[nodiscard]] auto eval() const { return ndarray_type(*this); }
 
   [[nodiscard]] constexpr size_type size() const noexcept { return expr_.size(); }
   [[nodiscard]] constexpr bool empty() const noexcept { return expr_.empty(); }
@@ -2517,13 +2516,34 @@ private:
 namespace detail {
 
 // Keep array-like leaves by reference; expression nodes and scalar operands
-// remain inexpensive values.
+// remain inexpensive values. Contiguous default-layout ndarrays also cache
+// their data pointer inside expression nodes so the fused evaluation loop sees
+// an invariant source pointer and can be vectorized by the compiler.
 template <class T> struct nc_operand_storage {
   using type = std::remove_cvref_t<T>;
 };
 
+template <class Array> struct nc_contiguous_operand {
+  using value_type = typename Array::value_type;
+  using size_type = typename Array::size_type;
+
+  const Array* array_;
+  const value_type* data_;
+
+  constexpr explicit nc_contiguous_operand(const Array& array) noexcept : array_(&array), data_(array.data()) {}
+
+  [[nodiscard]] constexpr const value_type& flat_unchecked(size_type i) const noexcept { return data_[i]; }
+  [[nodiscard]] constexpr size_type size() const noexcept { return array_->size(); }
+  [[nodiscard]] constexpr bool empty() const noexcept { return array_->empty(); }
+  [[nodiscard]] constexpr const typename Array::extents_type& extents() const noexcept { return array_->extents(); }
+  [[nodiscard]] constexpr typename Array::index_type extent(typename Array::rank_type r) const noexcept {
+    return array_->extent(r);
+  }
+};
+
 template <class Tp, class Ex, class Lp> struct nc_operand_storage<ndarray<Tp, Ex, Lp>> {
-  using type = const ndarray<Tp, Ex, Lp>&;
+  using type = std::conditional_t<std::same_as<Lp, default_layout>, nc_contiguous_operand<ndarray<Tp, Ex, Lp>>,
+                                  const ndarray<Tp, Ex, Lp>&>;
 };
 
 template <class Tp, class Ex, class Lp> struct nc_operand_storage<gslice_view<Tp, Ex, Lp>> {
@@ -2687,8 +2707,9 @@ template <class T, class U> struct promoted_type<T, U, true> {
 template <class T, class U> using promoted_type_t = typename promoted_type<T, U>::type;
 } // namespace detail
 
-// Expression nodes reference array-like operands; consume them before those
-// operands go out of scope or are moved.
+// Expression nodes reference array-like operands (contiguous ndarrays also cache
+// their data pointer); consume them before operands go out of scope, are moved,
+// or are reallocated.
 // clang-format off
 #define NUMCXX_MAKE_UNARY_FN(FN, FUNCTOR)                                      \
   template <value_expression E>                                                \
