@@ -891,6 +891,10 @@ public:
   using const_pointer   = const element_type *;
   using       pointer   =       element_type *;
 
+  // iterator: contiguous storage iterator
+  using const_iterator  = const_pointer;
+  using       iterator  =       pointer;
+
   static constexpr  rank_type  rank        (           )       noexcept { return extents_type::rank()          ; }
   static constexpr  rank_type  rank_dynamic(           )       noexcept { return extents_type::rank_dynamic()  ; }
   static constexpr  size_type static_extent(rank_type r)       noexcept { return extents_type::static_extent(r); }
@@ -1034,6 +1038,15 @@ public:
   [[nodiscard]] constexpr const extents_type& extents() const noexcept { return elem_.extents(); }
   [[nodiscard]] constexpr      const_pointer     data() const noexcept { return elem_.data()   ; }
   [[nodiscard]] constexpr            pointer     data()       noexcept { return elem_.data()   ; }
+
+  // Contiguous storage iteration. For the default layout this is the same order as flat();
+  // for other layouts it follows physical storage order.
+  [[nodiscard]] constexpr       iterator begin()       noexcept { return data(); }
+  [[nodiscard]] constexpr       iterator end()         noexcept { return data() + size(); }
+  [[nodiscard]] constexpr const_iterator begin() const noexcept { return data(); }
+  [[nodiscard]] constexpr const_iterator end()   const noexcept { return data() + size(); }
+  [[nodiscard]] constexpr const_iterator cbegin() const noexcept { return begin(); }
+  [[nodiscard]] constexpr const_iterator cend()   const noexcept { return end(); }
 
   [[nodiscard]] static constexpr bool is_always_unique     () noexcept { return true; }
   [[nodiscard]] static constexpr bool is_always_exhaustive () noexcept { return true; }
