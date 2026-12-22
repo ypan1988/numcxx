@@ -486,6 +486,21 @@ inline void check_index(index_type i, size_type size, const char* what) {
   }
 }
 
+template <class Extents, class... Idxs>
+constexpr void check_element_indices(const Extents& extents, Idxs&&... idxs) {
+  const std::array<index_type, Extents::rank()> indices{static_cast<index_type>(idxs)...};
+  for (size_type i = 0; i < Extents::rank(); ++i) {
+    const index_type dim_len = static_cast<index_type>(extents.extent(i));
+    const index_type idx = indices[i];
+    if (idx < -dim_len || idx >= dim_len) {
+      const std::string message = "index " + std::to_string(idx) +
+                                  " is out of bounds for axis " + std::to_string(i) +
+                                  " with size " + std::to_string(dim_len);
+      NUMCXX_THROW(std::out_of_range, message);
+    }
+  }
+}
+
 [[nodiscard]] constexpr size_type normalize_index(index_type idx, size_type dim_len, bool reversed = false) noexcept {
   const index_type len = static_cast<index_type>(dim_len);
   const index_type res = (idx < 0) ? idx + len : idx;
@@ -524,17 +539,7 @@ public:
 
   template <class... Idxs> requires (sizeof...(Idxs) == rank)
   constexpr void check_indices(Idxs&&... idxs) const {
-    const std::array<index_type, rank> indices{static_cast<index_type>(idxs)...};
-    for (size_type i = 0; i < rank; ++i) {
-      const index_type dim_len = static_cast<index_type>(src_.extent(i));
-      const index_type idx = indices[i];
-      if (idx < -dim_len || idx >= dim_len) {
-        const std::string message = "index " + std::to_string(idx) +
-                                    " is out of bounds for axis " + std::to_string(i) +
-                                    " with size " + std::to_string(dim_len);
-        NUMCXX_THROW(std::out_of_range, message);
-      }
-    }
+    check_element_indices(src_.extents(), std::forward<Idxs>(idxs)...);
   }
 
   template <class... Idxs> requires (sizeof...(Idxs) == rank)
@@ -914,11 +919,6 @@ public:
   constexpr ndarray(const ndarray &v) = default;
   constexpr ndarray(ndarray &&v) noexcept = default;
   template <class... SizeTypes> explicit constexpr ndarray(SizeTypes... dyn_exts) : elem_(Extents(dyn_exts...)) {}
-  ndarray(const   gslice_view<ElementType, Extents, LayoutPolicy> &sv) : elem_(sv.to_mdspan()) {}
-  ndarray(const     mask_view<ElementType>                        &mv) : elem_(mv.to_mdspan()) {}
-  template <class Lp>
-  ndarray(const indirect_view<ElementType, Extents, Lp> &iv)
-      : elem_(iv.to_mdspan()) {}
   template <value_expression Expr>
     requires (!std::same_as<std::remove_cvref_t<Expr>,
                             ndarray<ElementType, Extents, LayoutPolicy>> &&
@@ -941,23 +941,47 @@ public:
   // without multidimensional subscripting (C++23), it is available only for rank == 1.
 #if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202211L
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
-  [[nodiscard]] const_reference operator[]  (Idxs&&... idxs) const                               { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  [[nodiscard]] const_reference operator[]  (Idxs&&... idxs) const { return elem_(static_cast<size_type>(idxs)...); }
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
-  [[nodiscard]]       reference operator[]  (Idxs&&... idxs)                                     { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  [[nodiscard]]       reference operator[]  (Idxs&&... idxs)       { return elem_(static_cast<size_type>(idxs)...); }
 #else
-  [[nodiscard]] const_reference operator[]     (size_type i) const requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
-  [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
+  [[nodiscard]] const_reference operator[]     (size_type i) const requires (rank() == 1)        { return elem_(i); }
+  [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1)        { return elem_(i); }
 #endif
   // operator() checks bounds and supports negative indices.
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
-  [[nodiscard]] const_reference operator()  (Idxs&&... idxs) const { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
+  [[nodiscard]] const_reference operator()  (Idxs&&... idxs) const {
+    detail::indexing::check_element_indices(extents(), idxs...);
+    return element_at(idxs...);
+  }
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
-  [[nodiscard]]       reference operator()  (Idxs&&... idxs)       { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
+  [[nodiscard]]       reference operator()  (Idxs&&... idxs) {
+    detail::indexing::check_element_indices(extents(), idxs...);
+    return element_at(idxs...);
+  }
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] const_reference flat_unchecked( size_type i) const {                                                            return is_flat_contiguous() ? data()[i] : desc_.get_flat_unchecked(i); }
-  [[nodiscard]]       reference flat_unchecked( size_type i)       {                                                            return is_flat_contiguous() ? data()[i] : desc_.get_flat_unchecked(i); }
+  [[nodiscard]] const_reference flat_unchecked( size_type i) const {
+    if constexpr (is_flat_contiguous()) {
+      return data()[i];
+    } else {
+      const auto indices = unravel_index<default_layout>(i, extents());
+      return std::apply([this](auto... idx) -> const_reference {
+        return elem_(static_cast<size_type>(idx)...);
+      }, indices);
+    }
+  }
+  [[nodiscard]]       reference flat_unchecked( size_type i) {
+    if constexpr (is_flat_contiguous()) {
+      return data()[i];
+    } else {
+      const auto indices = unravel_index<default_layout>(i, extents());
+      return std::apply([this](auto... idx) -> reference {
+        return elem_(static_cast<size_type>(idx)...);
+      }, indices);
+    }
+  }
   // flat() checks bounds and supports negative indices.
   [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "ndarray::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))  ; }
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "ndarray::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))  ; }
@@ -1092,6 +1116,24 @@ private:
     return std::same_as<layout_type, default_layout>;
   }
 
+  template <class... Idxs>
+  [[nodiscard]] const_reference element_at(Idxs... idxs) const noexcept {
+    const auto helper = [&]<std::size_t... Is>(std::index_sequence<Is...>) -> const_reference {
+      return elem_(detail::indexing::normalize_index(static_cast<index_type>(idxs),
+                                                     static_cast<size_type>(extent(Is)))...);
+    };
+    return helper(std::make_index_sequence<rank()>{});
+  }
+
+  template <class... Idxs>
+  [[nodiscard]] reference element_at(Idxs... idxs) noexcept {
+    const auto helper = [&]<std::size_t... Is>(std::index_sequence<Is...>) -> reference {
+      return elem_(detail::indexing::normalize_index(static_cast<index_type>(idxs),
+                                                     static_cast<size_type>(extent(Is)))...);
+    };
+    return helper(std::make_index_sequence<rank()>{});
+  }
+
   template <template <class> class Op> auto apply_unary_op() const {
     return detail::make_unary_op<Op<value_type>>(*this);
   }
@@ -1136,7 +1178,6 @@ private:
 
 private:
   mdarray_type elem_;
-  detail::indexing::mdspan_desc<mdspan_type> desc_{to_mdspan()};
 };
 
 template <class Tp, class Ex, class Lp> inline void swap(ndarray<Tp, Ex, Lp>& x, ndarray<Tp, Ex, Lp>& y) noexcept {
@@ -1220,8 +1261,6 @@ ndarray<Tp, Ex, Lp>::ndarray(detail::nested_initializer_list_t<element_type, ext
     // dynamic extents: use derived shape
     elem_ = mdarray_type(derived);
   }
-  desc_ = detail::indexing::mdspan_desc(elem_.to_mdspan());
-
   // flatten data
   auto it = elem_.data();
   detail::copy_flat(list, it);
@@ -1329,15 +1368,15 @@ public:
   [[nodiscard]] auto operator()(Args&&... args) const {
     return desc_.has_reversed_dim()
                ? detail::indexing::make_gslice_view_padded_with_reverse_dims<Extents::rank()>(
-                     to_mdspan(), desc_.reverse_dims(), std::forward<Args>(args)...)
-               : detail::indexing::make_gslice_view_padded<Extents::rank()>(to_mdspan(), std::forward<Args>(args)...);
+                     backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...)
+               : detail::indexing::make_gslice_view_padded<Extents::rank()>(backing_span(), std::forward<Args>(args)...);
   }
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
   [[nodiscard]] auto operator()(Args&&... args) {
     return desc_.has_reversed_dim()
                ? detail::indexing::make_gslice_view_padded_with_reverse_dims<Extents::rank()>(
-                     to_mdspan(), desc_.reverse_dims(), std::forward<Args>(args)...)
-               : detail::indexing::make_gslice_view_padded<Extents::rank()>(to_mdspan(), std::forward<Args>(args)...);
+                     backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...)
+               : detail::indexing::make_gslice_view_padded<Extents::rank()>(backing_span(), std::forward<Args>(args)...);
   }
 
   // subset operations using discrete (indirect) indexing via indirect arguments or direct operator().
@@ -1345,15 +1384,15 @@ public:
   [[nodiscard]] auto operator()(Args&&... args) const {
     return desc_.has_reversed_dim()
                ? detail::indexing::make_indirect_view_padded_with_reverse_dims<Extents::rank()>(
-                     to_mdspan(), desc_.reverse_dims(), std::forward<Args>(args)...)
-               : detail::indexing::make_indirect_view_padded<Extents::rank()>(to_mdspan(), std::forward<Args>(args)...);
+                     backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...)
+               : detail::indexing::make_indirect_view_padded<Extents::rank()>(backing_span(), std::forward<Args>(args)...);
   }
   template <class... Args> requires indirect_view_arguments<Extents::rank(), Args...>
   [[nodiscard]] auto operator()(Args&&... args) {
     return desc_.has_reversed_dim()
                ? detail::indexing::make_indirect_view_padded_with_reverse_dims<Extents::rank()>(
-                     to_mdspan(), desc_.reverse_dims(), std::forward<Args>(args)...)
-               : detail::indexing::make_indirect_view_padded<Extents::rank()>(to_mdspan(), std::forward<Args>(args)...);
+                     backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...)
+               : detail::indexing::make_indirect_view_padded<Extents::rank()>(backing_span(), std::forward<Args>(args)...);
   }
 
   // subset operations with slice.
@@ -1376,12 +1415,12 @@ public:
   template <boolean_expression BoolExpr>
   [[nodiscard]] mask_view<const element_type> operator[](BoolExpr &&expr) const {
     NUMCXX_ASSERT(expr.size() == size(), "mask size must match array size");
-    return mask_view<const element_type>(to_mdspan(), resolve_mask_offsets(expr));
+    return mask_view<const element_type>(backing_span(), resolve_mask_offsets(expr));
   }
   template <boolean_expression BoolExpr>
   [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr)       {
     NUMCXX_ASSERT(expr.size() == size(), "mask size must match array size");
-    return mask_view<      element_type>(to_mdspan(), resolve_mask_offsets(expr));
+    return mask_view<      element_type>(backing_span(), resolve_mask_offsets(expr));
   }
 
   // unary operators:
@@ -1455,12 +1494,12 @@ public:
   [[nodiscard]] bool any() const { return detail::reduce_any(*this); }
   [[nodiscard]] bool all() const { return detail::reduce_all(*this); }
 
-  // mdspan interoperability
-         constexpr  const_mdspan_type                to_mdspan() const noexcept { return desc_.source(); }
-         constexpr        mdspan_type                to_mdspan()       noexcept { return desc_.source(); }
   // clang-format on
 
 private:
+  [[nodiscard]] const_mdspan_type backing_span() const noexcept { return desc_.source(); }
+  [[nodiscard]] mdspan_type backing_span() noexcept { return desc_.source(); }
+
   template <typename BoolExpr> std::vector<size_type> resolve_mask_offsets(const BoolExpr& expr) const {
     std::vector<size_type> offsets;
     offsets.reserve(expr.size());
@@ -1948,14 +1987,6 @@ public:
   template <value_expression Expr> indirect_view& operator>>=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a >>= b; }, e); }
   template <value_expression Expr> indirect_view& operator=(const Expr& expr) { return apply_expr_op([](value_type& a, value_type b) { a = b; }, expr); }
 
-  constexpr const_mdspan_type to_mdspan() const noexcept {
-    return {desc_.source().data_handle(), desc_.source().extents(),
-            const_accessor_type(desc_.source().accessor(), desc_.reverse_dims())};
-  }
-  constexpr mdspan_type to_mdspan() noexcept {
-    return {desc_.source().data_handle(), desc_.source().extents(),
-            accessor_type(desc_.source().accessor(), desc_.reverse_dims())};
-  }
   // clang-format on
 
 private:
@@ -2366,9 +2397,6 @@ public:
   [[nodiscard]] constexpr const     extents_type&     extents() const noexcept { return desc_.source().extents(); }
   [[nodiscard]] constexpr const data_handle_type& data_handle() const noexcept { return desc_.source().data_handle(); }
 
-  // mdspan interoperability
-                constexpr      const_mdspan_type    to_mdspan() const noexcept { return desc_.source(); }
-                constexpr            mdspan_type    to_mdspan()       noexcept { return desc_.source(); }
   // clang-format on
 
 private:

@@ -5,6 +5,9 @@
 
 using numcxx::slice;
 
+template <class View>
+concept HasToMdspan = requires(View& view) { view.to_mdspan(); };
+
 /* ------------------------------------------------------------
  * Helper: fill a 2D ndarray with predictable values
  * a(i, j) = 10*i + j
@@ -277,4 +280,31 @@ TEST(ElementAccess, StepSlice) {
   EXPECT_EQ(v.extent(0), 2);
   EXPECT_EQ(v(0), 10);
   EXPECT_EQ(v(1), 12);
+}
+
+TEST(ElementAccess, MdspanInteropIsOnlyExposedByOwningNdarray) {
+  numcxx::dmat a = {{1, 2}, {3, 4}};
+  auto gview = a(slice{0, 2}, numcxx::full_extent);
+  auto iview = a[numcxx::indirect(numcxx::full_extent, numcxx::uvec{0, 1})];
+
+  numcxx::dvec values = {1, 2, 3};
+  auto mask = values[values > 1];
+
+  static_assert(HasToMdspan<numcxx::dmat>);
+  static_assert(!HasToMdspan<decltype(gview)>);
+  static_assert(!HasToMdspan<decltype(iview)>);
+  static_assert(!HasToMdspan<decltype(mask)>);
+
+  auto span = a.to_mdspan();
+  EXPECT_EQ(span(1, 0), a(1, 0));
+  span(1, 0) = 9;
+  EXPECT_EQ(a(1, 0), 9);
+
+  numcxx::dmat gcopy = gview;
+  numcxx::dmat icopy = iview;
+  numcxx::dvec mcopy = mask;
+  EXPECT_EQ(gcopy(1, 1), 4);
+  EXPECT_EQ(icopy(1, 1), 4);
+  EXPECT_EQ(mcopy(0), 2);
+  EXPECT_EQ(mcopy(1), 3);
 }

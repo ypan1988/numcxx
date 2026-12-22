@@ -3,6 +3,9 @@
 
 using namespace numcxx;
 
+template <class View>
+concept HasToMdspan = requires(View& view) { view.to_mdspan(); };
+
 TEST(IndirectViewIxTest, BasicAxis1Selection) {
   imat a = {{1, 2, 3}, {4, 5, 6}};
   auto cols = a[indirect(full_extent, uvec{0, 2})];
@@ -416,23 +419,23 @@ TEST(IndirectViewIxTest, StructuralConsistencyAndReversalState) {
   EXPECT_EQ(evaluated(1, 1), 3);
 
   const auto& const_v_rev = v_rev;
-  const auto const_mdspan = const_v_rev.to_mdspan();
-  EXPECT_EQ(const_mdspan(0, 0), 4);
-  EXPECT_EQ(const_mdspan(1, 1), 3);
+  EXPECT_EQ(const_v_rev(0, 0), 4);
+  EXPECT_EQ(const_v_rev(1, 1), 3);
+  EXPECT_EQ((v_rev + 1).flat_unchecked(0), 5);
+  v_rev(0, 0) = 40;
+  EXPECT_EQ(a(1, 0), 40);
+  a(1, 0) = 4;
 
-  auto mdspan = v_rev.to_mdspan();
+  static_assert(!HasToMdspan<decltype(v_rev)>);
+  const auto mdspan = evaluated.to_mdspan();
   EXPECT_EQ(mdspan(0, 0), 4);
   EXPECT_EQ(mdspan(0, 1), 6);
   EXPECT_EQ(mdspan(1, 0), 1);
   EXPECT_EQ(mdspan(1, 1), 3);
-  EXPECT_EQ(mdspan.accessor().access(mdspan.data_handle(), 0), 4);
-  EXPECT_EQ((v_rev + 1).flat_unchecked(0), 5);
-  mdspan(0, 0) = 40;
-  EXPECT_EQ(a(1, 0), 40);
-  a(1, 0) = 4;
 
   const auto reversed_cols = a(full_extent, slice({}, {}, -1))(uvec{0, 1}, full_extent);
-  const auto reversed_mdspan = reversed_cols.to_mdspan();
+  const auto reversed_owned = reversed_cols.eval();
+  const auto reversed_mdspan = reversed_owned.to_mdspan();
   EXPECT_EQ(reversed_mdspan(0, 0), 3);
   EXPECT_EQ(reversed_mdspan(0, 2), 1);
   EXPECT_EQ(reversed_mdspan(1, 0), 6);

@@ -2,3 +2,7 @@
 .vscode/
 build/
 out/
+
+# Internal Markdown notes
+# Keep local/internal review notes out of commits.
+docs/internal/*.md
