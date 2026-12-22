@@ -1022,12 +1022,16 @@ public:
   template <boolean_expression BoolExpr>
   [[nodiscard]] mask_view<const element_type> operator[](BoolExpr &&expr) const {
     NUMCXX_ASSERT(expr.size() == size(), "mask size must match array size");
-    return      mask_view<const element_type>(to_mdspan(), std::forward<BoolExpr>(expr));
+    const auto span = to_mdspan();
+    auto offsets = resolve_mask_offsets(span, expr);
+    return mask_view<const element_type>(span, std::move(offsets));
   }
   template <boolean_expression BoolExpr>
   [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr)       {
     NUMCXX_ASSERT(expr.size() == size(), "mask size must match array size");
-    return      mask_view<      element_type>(to_mdspan(), std::forward<BoolExpr>(expr));
+    const auto span = to_mdspan();
+    auto offsets = resolve_mask_offsets(span, expr);
+    return mask_view<      element_type>(span, std::move(offsets));
   }
 
   // unary operators:
@@ -1132,6 +1136,25 @@ private:
                                                      static_cast<size_type>(extent(Is)))...);
     };
     return helper(std::make_index_sequence<rank()>{});
+  }
+
+  template <class MdSpan, class BoolExpr>
+  std::vector<size_type> resolve_mask_offsets(const MdSpan& span, const BoolExpr& expr) const {
+    std::vector<size_type> offsets;
+    offsets.reserve(expr.size());
+    for (size_type i = 0; i < expr.size(); ++i) {
+      if (!static_cast<bool>(expr.flat_unchecked(i)))
+        continue;
+      if constexpr (rank() == 0) {
+        offsets.push_back(0);
+      } else {
+        const auto indices = unravel_index<default_layout>(i, extents());
+        offsets.push_back(std::apply([&span](auto... idx) {
+          return span.mapping()(static_cast<index_type>(idx)...);
+        }, indices));
+      }
+    }
+    return offsets;
   }
 
   template <template <class> class Op> auto apply_unary_op() const {
@@ -2400,23 +2423,6 @@ public:
   // clang-format on
 
 private:
-  template <typename MdSpan, typename BoolExpr>
-  static mdspan_type make_span_from_expression(const MdSpan& data_span, const BoolExpr& expr) {
-    std::vector<size_type> offsets;
-    offsets.reserve(expr.size());
-
-    const auto& mapping = data_span.mapping();
-    for (size_type i = 0; i < expr.size(); ++i) {
-      if (static_cast<bool>(expr.flat_unchecked(i)))
-        offsets.push_back(mapping(i));
-    }
-
-    auto base = data_span.data_handle();
-    extents_type ext(offsets.size());
-    auto acc = detail::mask_accessor<element_type>(std::move(offsets));
-    return mdspan_type(base, ext, acc);
-  }
-
   template <typename MdSpan>
   static mdspan_type make_span_from_offsets(const MdSpan& data_span, std::vector<size_type> offsets) {
     auto base = data_span.data_handle();
@@ -2424,10 +2430,6 @@ private:
     auto acc = detail::mask_accessor<element_type>(std::move(offsets));
     return mdspan_type(base, ext, acc);
   }
-
-  template <typename MdSpan, typename BoolExpr>
-  explicit mask_view(const MdSpan& data_span, const BoolExpr& expr)
-      : desc_(make_span_from_expression(data_span, expr)) {}
 
   template <typename MdSpan>
   explicit mask_view(const MdSpan& data_span, std::vector<size_type> offsets)

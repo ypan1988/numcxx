@@ -125,3 +125,71 @@ TEST(NdarrayIndirectTest, IndexArrayAndGsliceSource) {
   selected(0, 0) = 10;
   EXPECT_EQ(a(0, 1), 10);
 }
+
+TEST(MaskViewConstructionTest, FromNdarrayRank2UsesLogicalFlatOrder) {
+  numcxx::dmat a = {{1, 2, 3}, {4, 5, 6}};
+  auto selected = a[a > 2.0];
+
+  ASSERT_EQ(selected.size(), 4);
+  const double expected[] = {3.0, 4.0, 5.0, 6.0};
+  for (numcxx::size_type i = 0; i < selected.size(); ++i)
+    EXPECT_EQ(selected(i), expected[i]);
+
+  selected(0) = 30.0;
+  EXPECT_EQ(a(0, 2), 30.0);
+
+  const auto& const_a = a;
+  auto const_selected = const_a[const_a > 2.0];
+  static_assert(std::is_const_v<typename decltype(const_selected)::element_type>);
+  EXPECT_EQ(const_selected(0), 30.0);
+  EXPECT_EQ(const_selected(3), 6.0);
+
+  auto none = a[a < 0.0];
+  EXPECT_TRUE(none.empty());
+  auto all = a[a > 0.0];
+  EXPECT_EQ(all.size(), a.size());
+  EXPECT_EQ(all(5), 6.0);
+}
+
+TEST(MaskViewConstructionTest, FromNdarrayRank2UsesLogicalOrderForLayoutLeft) {
+  numcxx::ndarray<int, numcxx::dextents<2>, numcxx::layout_left> a(2, 3);
+  for (numcxx::size_type i = 0; i < 2; ++i)
+    for (numcxx::size_type j = 0; j < 3; ++j)
+      a(i, j) = static_cast<int>(3 * i + j + 1);
+
+  auto selected = a[a > 2];
+  ASSERT_EQ(selected.size(), 4);
+  EXPECT_EQ(selected(0), 3);
+  EXPECT_EQ(selected(1), 4);
+  EXPECT_EQ(selected(2), 5);
+  EXPECT_EQ(selected(3), 6);
+
+  selected(0) = 30;
+  EXPECT_EQ(a(0, 2), 30);
+}
+
+TEST(MaskViewConstructionTest, FromNdarrayBooleanArrayAndRank3) {
+  numcxx::dmat a = {{1, 2, 3}, {4, 5, 6}};
+  numcxx::bmat mask(2, 3);
+  for (numcxx::size_type i = 0; i < a.extent(0); ++i)
+    for (numcxx::size_type j = 0; j < a.extent(1); ++j)
+      mask(i, j) = 0;
+  mask(0, 0) = 1;
+  mask(0, 2) = 1;
+  mask(1, 2) = 1;
+
+  auto selected = a[mask];
+  ASSERT_EQ(selected.size(), 3);
+  EXPECT_EQ(selected(0), 1.0);
+  EXPECT_EQ(selected(1), 3.0);
+  EXPECT_EQ(selected(2), 6.0);
+
+  numcxx::dcube cube(2, 2, 2);
+  for (numcxx::size_type i = 0; i < cube.size(); ++i)
+    cube.flat(i) = static_cast<double>(i);
+  auto tail = cube[cube >= 5.0];
+  ASSERT_EQ(tail.size(), 3);
+  EXPECT_EQ(tail(0), 5.0);
+  EXPECT_EQ(tail(1), 6.0);
+  EXPECT_EQ(tail(2), 7.0);
+}
