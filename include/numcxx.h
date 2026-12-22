@@ -1499,6 +1499,7 @@ inline size_type to_submdspan_arg(index_type idx, size_type dim_len, bool& is_in
                                   bool src_reversed = false) {
   is_index = true;
   reversed = false;
+  check_index(idx, dim_len, "scalar index");
   return normalize_index(idx, dim_len, src_reversed);
 }
 
@@ -2184,8 +2185,9 @@ auto make_indirect_view_from_indirect_impl(View& source, const Tuple& args, std:
     const bool src_reversed = source.reverse_dims()[Is];
 
     if constexpr (scalar_index<argument_type>) {
-      const size_type coordinate =
-          normalize_index(static_cast<index_type>(std::get<Is>(args)), dim_len, src_reversed);
+      const index_type idx = static_cast<index_type>(std::get<Is>(args));
+      check_index(idx, dim_len, "scalar index");
+      const size_type coordinate = normalize_index(idx, dim_len, src_reversed);
       base_offset += source_accessor.axis_offset(Is, coordinate);
     } else {
       if constexpr (index_array<argument_type>) {

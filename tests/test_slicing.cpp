@@ -299,3 +299,25 @@ TEST_F(SlicingTest, ReverseViewOffsetsMapThroughView) {
   selected(0, 0) = 104;
   EXPECT_EQ(a(0, 4), 104);
 }
+
+TEST_F(SlicingTest, PartialScalarIndexingIsBoundsChecked) {
+  // Valid boundary indices still work.
+  EXPECT_EQ(a(-4, 0), 0);
+  EXPECT_EQ(a(3, 0), 15);
+
+  // A partial scalar index is a slicing operation, so it must check the axis.
+  EXPECT_THROW((void)a(4), std::out_of_range);
+  EXPECT_THROW((void)a(-5), std::out_of_range);
+  EXPECT_THROW((void)a(4, full_extent), std::out_of_range);
+  EXPECT_THROW((void)a(-5, full_extent), std::out_of_range);
+
+  auto view = a(slice{0, 2}, full_extent);
+  EXPECT_EQ(view(1, 0), 5);
+  EXPECT_THROW((void)view(2), std::out_of_range);
+  EXPECT_THROW((void)view(-3), std::out_of_range);
+  EXPECT_THROW((void)view(2, full_extent), std::out_of_range);
+
+  dmat empty(2, 0);
+  EXPECT_EQ(empty(1).extent(0), 0);
+  EXPECT_THROW((void)empty(full_extent, 0), std::out_of_range);
+}

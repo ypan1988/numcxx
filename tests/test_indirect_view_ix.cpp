@@ -438,3 +438,22 @@ TEST(IndirectViewIxTest, StructuralConsistencyAndReversalState) {
   EXPECT_EQ(reversed_mdspan(1, 0), 6);
   EXPECT_EQ(reversed_mdspan(1, 2), 4);
 }
+
+TEST(IndirectViewIxTest, ChainedScalarIndexingIsBoundsChecked) {
+  imat a = {{1, 2, 3}, {4, 5, 6}};
+  auto selected = a(full_extent, uvec{0, 2});
+
+  EXPECT_EQ(selected(-2, 1), 3);
+  EXPECT_EQ(selected(-1, -1), 6);
+
+  EXPECT_THROW((void)selected(-3, 0), std::out_of_range);
+  EXPECT_THROW((void)selected(2, 0), std::out_of_range);
+  EXPECT_THROW((void)selected(full_extent, 2), std::out_of_range);
+  EXPECT_THROW((void)selected(full_extent, -3), std::out_of_range);
+
+  auto column = selected(full_extent, 1);
+  EXPECT_EQ(column(0), 3);
+  EXPECT_EQ(column(-1), 6);
+  EXPECT_THROW((void)column(2), std::out_of_range);
+  EXPECT_THROW((void)column(-3), std::out_of_range);
+}
