@@ -23,7 +23,7 @@
 | **[element access](#element-access)** | multi-dim access via `()`, physical access via `[]` / `at()` and logical access via `flat()` / `flat_unchecked()` |
 | **[`slice(start, stop, step=1)`](#slice-def)** | NumPy-style slice descriptor; one dimension per call |
 | **[basic slicing](#gslice-view-def)** | ranges and rank reduction via `()` or `[gslice(...)]` |
-| **[fancy indexing](#indirect-view-def)** | discrete and mixed selection via `()` or `[ix(...)]` |
+| **[fancy indexing](#indirect-view-def)** | discrete and mixed selection via `()` or `[indirect(...)]` |
 | **[mask indexing](#mask-view-def)** | boolean filtering via `[mask]` |
 
 
@@ -198,7 +198,7 @@ Selection is divided into basic slicing, fancy indexing, and mask indexing.
 | Operation | Selectors | Direct syntax | Packaged syntax | Result |
 |---|---|---|---|---|
 | basic slicing | integer, `slice`, pair, `full_extent` | `A(...)` | `A[gslice(...)]` | `gslice_view` |
-| fancy indexing | basic slicing + `uvec` | `A(...)` | `A[ix(...)]` | `indirect_view` |
+| fancy indexing | basic slicing + `uvec` | `A(...)` | `A[indirect(...)]` | `indirect_view` |
 | mask indexing | boolean mask | - | `A[mask]` | `mask_view` |
 
 <br><br>
@@ -278,7 +278,7 @@ Provides three ways to access individual elements: multidimensional indexing, ph
 ### Fancy indexing
 
 - Fancy indexing selects elements using discrete indices, or combines discrete indices with basic slicing.
-- Use `ix(...)` to specify the selection:
+- Use `indirect(...)` to specify the selection:
   - an integer selects one element and removes that dimension;
   - one or more index vectors select elements at the specified indices and retain those dimensions;
   - a `slice` selects a range and retains that dimension;
@@ -288,7 +288,7 @@ Provides three ways to access individual elements: multidimensional indexing, ph
   is combined with every selected position on the other indexed axes.
 - Missing trailing selectors default to `full_extent`. Indexing an indirect view
   again composes the selection relative to that view's logical coordinates.
-- The selection can be passed directly to `()`, or packaged in `ix(...)` and passed to `[]`.
+- The selection can be passed directly to `()`, or packaged in `indirect(...)` and passed to `[]`.
 
 <br><br>
 
@@ -306,10 +306,10 @@ Provides three ways to access individual elements: multidimensional indexing, ph
 
 <br><br>
 
-- The same selections can be packaged with `ix(...)`:
+- The same selections can be packaged with `indirect(...)`:
 <br><br>
 
-      auto rows = A[ix(indices, full_extent)];
+      auto rows = A[indirect(indices, full_extent)];
 
   which is equivalent to:
 
