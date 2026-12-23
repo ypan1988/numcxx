@@ -1,6 +1,7 @@
 
 #include "numcxx.h"
 #include <gtest/gtest.h>
+#include <utility>
 
 TEST(NdarrayAssignmentTest, DynamicToDynamic) {
   numcxx::dmat A(2, 2);
@@ -35,4 +36,134 @@ TEST(NdarrayAssignmentTest, FixedToFixed) {
 
   EXPECT_EQ(B(1, 2), 6);
   EXPECT_EQ(B(2, 0), 7);
+}
+
+TEST(ViewAssignmentTest, GsliceCopyAssignmentWritesThrough) {
+  numcxx::dmat a = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}};
+  numcxx::dmat b = {{10, 11, 12}, {13, 14, 15}, {16, 17, 18}};
+
+  auto dst = a(numcxx::slice{0, 2}, numcxx::full_extent);
+  auto src = b(numcxx::slice{0, 2}, numcxx::full_extent);
+  dst = src;
+
+  EXPECT_EQ(a(0, 0), 10.0);
+  EXPECT_EQ(a(1, 2), 15.0);
+  EXPECT_EQ(a(2, 0), 7.0);
+  EXPECT_EQ(dst(0, 0), 10.0);
+  EXPECT_EQ(b(0, 0), 10.0);
+
+  dst(0, 0) = 99.0;
+  EXPECT_EQ(a(0, 0), 99.0);
+  EXPECT_EQ(b(0, 0), 10.0);
+}
+
+TEST(ViewAssignmentTest, GsliceMoveAssignmentWritesThrough) {
+  numcxx::dmat a = {{1, 2}, {3, 4}};
+  numcxx::dmat b = {{10, 20}, {30, 40}};
+  auto dst = a(numcxx::full_extent, numcxx::full_extent);
+  auto src = b(numcxx::full_extent, numcxx::full_extent);
+
+  dst = std::move(src);
+
+  EXPECT_EQ(a(0, 0), 10.0);
+  EXPECT_EQ(a(1, 1), 40.0);
+  EXPECT_EQ(b(0, 0), 10.0);
+  EXPECT_EQ(src(0, 0), 10.0);
+
+  dst(1, 1) = 99.0;
+  EXPECT_EQ(a(1, 1), 99.0);
+  EXPECT_EQ(b(1, 1), 40.0);
+}
+
+TEST(ViewAssignmentTest, GsliceCrossTypeAndLayoutAssignmentWritesThrough) {
+  numcxx::dmat target = {{0, 0, 0}, {0, 0, 0}};
+  auto dst = target(numcxx::full_extent, numcxx::full_extent);
+
+  const numcxx::dmat const_source = {{1, 2, 3}, {4, 5, 6}};
+  auto const_view = const_source(numcxx::full_extent, numcxx::full_extent);
+  dst = const_view;
+  EXPECT_EQ(target(0, 0), 1.0);
+  EXPECT_EQ(target(1, 2), 6.0);
+
+  numcxx::ndarray<double, numcxx::dextents<2>, numcxx::layout_left> left(2, 3);
+  for (numcxx::size_type i = 0; i < 2; ++i)
+    for (numcxx::size_type j = 0; j < 3; ++j)
+      left(i, j) = static_cast<double>(10 * i + j);
+  auto left_view = left(numcxx::full_extent, numcxx::full_extent);
+  dst = left_view;
+  EXPECT_EQ(target(0, 2), 2.0);
+  EXPECT_EQ(target(1, 0), 10.0);
+  EXPECT_EQ(target(1, 2), 12.0);
+}
+
+TEST(ViewAssignmentTest, OverlappingAndReversedAssignmentsReadOriginalSource) {
+  numcxx::dvec a = {1, 2, 3, 4, 5};
+  auto dst = a(numcxx::slice{1, 5});
+  auto src = a(numcxx::slice{0, 4});
+  dst = src;
+
+  const double expected[] = {1, 1, 2, 3, 4};
+  for (numcxx::size_type i = 0; i < a.size(); ++i)
+    EXPECT_EQ(a(i), expected[i]);
+
+  numcxx::dvec b = {1, 2, 3, 4, 5};
+  auto reversed = b(numcxx::slice{{}, {}, -1});
+  reversed = b;
+  const double expected_reversed[] = {5, 4, 3, 2, 1};
+  for (numcxx::size_type i = 0; i < b.size(); ++i)
+    EXPECT_EQ(b(i), expected_reversed[i]);
+}
+
+TEST(ViewAssignmentTest, IndirectAndMaskCopyAssignmentWritesThrough) {
+  numcxx::dmat a = {{1, 2, 3}, {4, 5, 6}};
+  numcxx::dmat b = {{10, 20, 30}, {40, 50, 60}};
+  auto dst = a(numcxx::full_extent, numcxx::uvec{0, 2});
+  auto src = b(numcxx::full_extent, numcxx::uvec{0, 2});
+  dst = src;
+
+  EXPECT_EQ(a(0, 0), 10.0);
+  EXPECT_EQ(a(0, 2), 30.0);
+  EXPECT_EQ(a(1, 0), 40.0);
+  EXPECT_EQ(a(1, 1), 5.0);
+  EXPECT_EQ(a(1, 2), 60.0);
+  dst(0, 0) = 99.0;
+  EXPECT_EQ(a(0, 0), 99.0);
+  EXPECT_EQ(b(0, 0), 10.0);
+
+  numcxx::dvec x = {1, 2, 3, 4};
+  numcxx::dvec y = {10, 20, 30, 40};
+  auto mask_dst = x[x > 2];
+  auto mask_src = y[y > 20];
+  mask_dst = mask_src;
+
+  EXPECT_EQ(x(0), 1.0);
+  EXPECT_EQ(x(1), 2.0);
+  EXPECT_EQ(x(2), 30.0);
+  EXPECT_EQ(x(3), 40.0);
+  EXPECT_EQ(mask_dst(0), 30.0);
+  mask_dst(0) = 99.0;
+  EXPECT_EQ(x(2), 99.0);
+  EXPECT_EQ(y(2), 30.0);
+}
+
+TEST(ViewAssignmentTest, ShapeMismatchThrowsWithoutModifyingDestination) {
+  numcxx::dmat a = {{1, 2, 3}, {4, 5, 6}};
+  numcxx::dmat b(3, 2);
+  for (numcxx::size_type i = 0; i < 3; ++i)
+    for (numcxx::size_type j = 0; j < 2; ++j)
+      b(i, j) = static_cast<double>(10 * i + j);
+
+  auto dst = a(numcxx::full_extent, numcxx::full_extent);
+  auto wrong_src = b(numcxx::full_extent, numcxx::full_extent);
+  EXPECT_THROW(dst = wrong_src, std::invalid_argument);
+  EXPECT_EQ(a(0, 0), 1.0);
+  EXPECT_EQ(a(1, 2), 6.0);
+
+  numcxx::dvec x = {1, 2, 3, 4};
+  numcxx::dvec y = {10, 20, 30};
+  auto mask_dst = x[x > 2];
+  auto wrong_mask = y[y > 20];
+  EXPECT_THROW(mask_dst = wrong_mask, std::invalid_argument);
+  EXPECT_EQ(x(2), 3.0);
+  EXPECT_EQ(x(3), 4.0);
 }

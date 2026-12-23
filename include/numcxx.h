@@ -248,6 +248,14 @@ template <class Op, class A0, class A1> struct nc_has_extents<  nc_binary_op<Op,
 template <class Tp> inline constexpr bool nc_is_val_expr_v = nc_is_val_expr<std::remove_cvref_t<Tp>>::value;
 template <class Tp> inline constexpr bool nc_has_extents_v = nc_has_extents<std::remove_cvref_t<Tp>>::value;
 
+// Array objects are owning arrays and views, as opposed to lazy expression nodes.
+template <class Tp>                     struct nc_is_array_object                              : std::false_type {};
+template <class Tp, class Ex, class Lp> struct nc_is_array_object<       ndarray<Tp, Ex, Lp>> : std::true_type  {};
+template <class Tp, class Ex, class Lp> struct nc_is_array_object<   gslice_view<Tp, Ex, Lp>> : std::true_type  {};
+template <class Tp>                     struct nc_is_array_object<     mask_view<Tp        >> : std::true_type  {};
+template <class Tp, class Ex, class Lp> struct nc_is_array_object< indirect_view<Tp, Ex, Lp>> : std::true_type  {};
+template <class Tp> inline constexpr bool nc_is_array_object_v = nc_is_array_object<std::remove_cvref_t<Tp>>::value;
+
 // Value expressions support element-wise evaluation and have extents.
 template <class Tp> concept  value_expression = nc_is_val_expr_v<Tp>;
 
@@ -301,6 +309,21 @@ void check_shape_match(const Lhs &lhs, const Rhs &rhs) {
       NUMCXX_THROW(std::invalid_argument,
                    "array operands must have identical shapes");
   }
+}
+
+// Direct array/view assignment is buffered, like NumPy, so overlapping views
+// and views with different coordinate mappings remain correct.
+template <class Dst, class Src>
+Dst &assign_array_values(Dst &dst, const Src &src) {
+  check_shape_match(dst, src);
+  using value_type = typename Dst::value_type;
+  std::vector<value_type> values;
+  values.reserve(src.size());
+  for (size_type i = 0; i < src.size(); ++i)
+    values.push_back(static_cast<value_type>(src.flat_unchecked(i)));
+  for (size_type i = 0; i < src.size(); ++i)
+    dst.flat_unchecked(i) = values[i];
+  return dst;
 }
 
 template <class Array, class Tuple>
@@ -1359,9 +1382,8 @@ public:
       : desc_(std::move(span), reverse) {}
   ~gslice_view() = default;
 
-  // assignment:
-  gslice_view &operator=(const gslice_view &) = default;
-  gslice_view &operator=(gslice_view &&) noexcept = default;
+  // assignment: assigns values into the current view, as for scalar/expression assignment
+  gslice_view &operator=(const gslice_view &v) { return detail::assign_array_values(*this, v); }
 
   // N-dimensional element access.
   // operator[] is unchecked and does not support negative indices.
@@ -1468,7 +1490,11 @@ public:
   gslice_view &operator<<=(const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a <<= b; }, x); }
   gslice_view &operator>>=(const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a >>= b; }, x); }
 
-  template <value_expression Expr> gslice_view &operator=  (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a = b  ; }, v); }
+  template <value_expression Expr> gslice_view &operator=  (const Expr& v) {
+    if constexpr (nc_is_array_object_v<Expr>)
+      return detail::assign_array_values(*this, v);
+    return apply_expr_op([](value_type& a, value_type b) { a = b  ; }, v);
+  }
   template <value_expression Expr> gslice_view &operator+= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a += b ; }, v); }
   template <value_expression Expr> gslice_view &operator-= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a -= b ; }, v); }
   template <value_expression Expr> gslice_view &operator*= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a *= b ; }, v); }
@@ -1870,8 +1896,8 @@ public:
   indirect_view() = delete;
   indirect_view(const indirect_view&) = default;
   indirect_view(indirect_view&&) noexcept = default;
-  indirect_view& operator=(const indirect_view&) = default;
-  indirect_view& operator=(indirect_view&&) noexcept = default;
+  // assignment: assigns values into the current view, as for scalar/expression assignment
+  indirect_view& operator=(const indirect_view& v) { return detail::assign_array_values(*this, v); }
 
   explicit indirect_view(mdspan_type span, std::array<bool, extents_type::rank()> reverse = {})
       : desc_(std::move(span), reverse) {}
@@ -2011,7 +2037,11 @@ public:
   template <value_expression Expr> indirect_view& operator^=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a ^= b; }, e); }
   template <value_expression Expr> indirect_view& operator<<=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a <<= b; }, e); }
   template <value_expression Expr> indirect_view& operator>>=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a >>= b; }, e); }
-  template <value_expression Expr> indirect_view& operator=(const Expr& expr) { return apply_expr_op([](value_type& a, value_type b) { a = b; }, expr); }
+  template <value_expression Expr> indirect_view& operator=(const Expr& expr) {
+    if constexpr (nc_is_array_object_v<Expr>)
+      return detail::assign_array_values(*this, expr);
+    return apply_expr_op([](value_type& a, value_type b) { a = b; }, expr);
+  }
 
   // clang-format on
 
@@ -2362,6 +2392,7 @@ public:
   mask_view() = delete;
   mask_view(const mask_view &) = default;
   mask_view(mask_view &&) noexcept = default;
+  mask_view &operator=(const mask_view &v) { return detail::assign_array_values(*this, v); }
   ~mask_view() = default;
 
   [[nodiscard]] const_reference     operator[]( size_type i) const {                         return flat_unchecked(i); }
@@ -2405,7 +2436,11 @@ public:
   mask_view &operator<<=(const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a <<= b; }, x); }
   mask_view &operator>>=(const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a >>= b; }, x); }
 
-  template <value_expression Expr> mask_view &operator=  (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a = b  ; }, v); }
+  template <value_expression Expr> mask_view &operator=  (const Expr& v) {
+    if constexpr (nc_is_array_object_v<Expr>)
+      return detail::assign_array_values(*this, v);
+    return apply_expr_op([](value_type& a, value_type b) { a = b  ; }, v);
+  }
   template <value_expression Expr> mask_view &operator+= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a += b ; }, v); }
   template <value_expression Expr> mask_view &operator-= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a -= b ; }, v); }
   template <value_expression Expr> mask_view &operator*= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a *= b ; }, v); }
