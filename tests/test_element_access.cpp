@@ -308,3 +308,82 @@ TEST(ElementAccess, MdspanInteropIsOnlyExposedByOwningNdarray) {
   EXPECT_EQ(mcopy(0), 2);
   EXPECT_EQ(mcopy(1), 3);
 }
+
+TEST(ElementAccess, ConstGsliceViewHandleUsesShallowConst) {
+  numcxx::dmat a = {{1, 2}, {3, 4}};
+  auto view = a(numcxx::full_extent, numcxx::full_extent);
+  const auto& cv = view;
+
+  static_assert(std::is_same_v<decltype(cv(0, 0)), double&>);
+  static_assert(std::is_same_v<decltype(cv.flat(0)), double&>);
+  static_assert(std::is_same_v<decltype(cv.flat_unchecked(0)), double&>);
+  static_assert(std::is_same_v<decltype(*cv.data_handle()), double&>);
+
+  cv(0, 0) = 10.0;
+  EXPECT_EQ(a(0, 0), 10.0);
+  cv.flat_unchecked(1) = 20.0;
+  EXPECT_EQ(cv.flat(1), 20.0);
+
+  auto sub = cv(numcxx::slice{0, 1}, numcxx::full_extent);
+  static_assert(!std::is_const_v<typename decltype(sub)::element_type>);
+  sub(0, 1) = 30.0;
+  EXPECT_EQ(a(0, 1), 30.0);
+
+  auto masked = cv[cv > 25.0];
+  static_assert(!std::is_const_v<typename decltype(masked)::element_type>);
+  masked(0) = 31.0;
+  EXPECT_EQ(a(0, 1), 31.0);
+}
+
+TEST(ElementAccess, ConstIndirectViewHandleUsesShallowConst) {
+  numcxx::dmat a = {{1, 2, 3}, {4, 5, 6}};
+  auto view = a(numcxx::full_extent, numcxx::uvec{0, 2});
+  const auto& cv = view;
+
+  static_assert(std::is_same_v<decltype(cv(0, 0)), double&>);
+  static_assert(std::is_same_v<decltype(cv.flat(0)), double&>);
+  static_assert(std::is_same_v<decltype(cv.flat_unchecked(0)), double&>);
+
+  cv(0, 0) = 10.0;
+  EXPECT_EQ(a(0, 0), 10.0);
+  cv.flat_unchecked(1) = 20.0;
+  EXPECT_EQ(cv.flat(1), 20.0);
+
+  auto sub = cv(numcxx::slice{0, 1}, numcxx::full_extent);
+  static_assert(!std::is_const_v<typename decltype(sub)::element_type>);
+  sub(0, 0) = 99.0;
+  EXPECT_EQ(a(0, 0), 99.0);
+}
+
+TEST(ElementAccess, ConstMaskViewHandleUsesShallowConst) {
+  numcxx::dvec x = {1, 2, 3, 4};
+  auto masked = x[x > 2.0];
+  const auto& cm = masked;
+
+  static_assert(std::is_same_v<decltype(cm(0)), double&>);
+  static_assert(std::is_same_v<decltype(cm.flat(0)), double&>);
+  static_assert(std::is_same_v<decltype(cm.flat_unchecked(0)), double&>);
+
+  cm(0) = 30.0;
+  EXPECT_EQ(x(2), 30.0);
+  cm.flat_unchecked(1) = 40.0;
+  EXPECT_EQ(x(3), 40.0);
+}
+
+TEST(ElementAccess, ConstElementViewsRemainReadOnly) {
+  const numcxx::dmat a = {{1, 2}, {3, 4}};
+  auto g = a(numcxx::full_extent, numcxx::full_extent);
+  auto i = a(numcxx::full_extent, numcxx::uvec{0, 1});
+  static_assert(std::is_const_v<typename decltype(g)::element_type>);
+  static_assert(std::is_const_v<typename decltype(i)::element_type>);
+  static_assert(std::is_same_v<decltype(g(0, 0)), const double&>);
+  static_assert(std::is_same_v<decltype(i(0, 0)), const double&>);
+  EXPECT_EQ(g(1, 1), 4.0);
+  EXPECT_EQ(i(1, 1), 4.0);
+
+  const numcxx::dvec b = {1, 2, 3};
+  auto m = b[b > 1.0];
+  static_assert(std::is_const_v<typename decltype(m)::element_type>);
+  static_assert(std::is_same_v<decltype(m(0)), const double&>);
+  EXPECT_EQ(m(0), 2.0);
+}

@@ -217,6 +217,11 @@ Provides three ways to access individual elements: multidimensional indexing, ph
 | **`.flat(i)`** | Checked logical flattened access at index `i`, following the default layout independently of physical storage. Throws `std::out_of_range` if `i` is out of range (when exceptions are enabled). |
 | **`.flat_unchecked(i)`** | Unchecked logical flattened access at index `i`, following the default layout independently of physical storage. |
 
+View handles use shallow const semantics, like `std::mdspan` and `std::span`: a
+`const` view object can still modify the elements it references. Use a view
+with a `const` element type, such as the views obtained from a `const ndarray`,
+for read-only access.
+
 <a id="slice-def"></a>
 ### `slice`
 

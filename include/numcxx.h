@@ -1,4 +1,4 @@
-﻿//===-------------------------------numcxx.h-------------------------------===//
+//===-------------------------------numcxx.h-------------------------------===//
 //
 // Portions of this file are derived from the LLVM libc++ `valarray` code.
 // Original libc++ source code is licensed under the Apache License v2.0 with
@@ -1374,6 +1374,9 @@ public:
   using const_reference = typename const_mdspan_type::reference;
   using       reference = typename       mdspan_type::reference;
 
+  // Constness of a view handle is shallow, like std::mdspan/std::span.
+  // Use a view with const element_type for read-only access.
+
   // data_handle
   using const_data_handle_type = typename const_mdspan_type::data_handle_type;
   using       data_handle_type = typename       mdspan_type::data_handle_type;
@@ -1402,25 +1405,25 @@ public:
   // without multidimensional subscripting (C++23), it is available only for rank == 1.
 #if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202211L
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
-  [[nodiscard]] const_reference operator[]  (Idxs&&... idxs) const                               { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  [[nodiscard]] reference operator[]  (Idxs&&... idxs) const                               { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
   [[nodiscard]]       reference operator[]  (Idxs&&... idxs)                                     { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
 #else
-  [[nodiscard]] const_reference operator[]     (size_type i) const requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
+  [[nodiscard]] reference operator[]     (size_type i) const requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
   [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
 #endif
   // operator() checks bounds and supports negative indices.
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
-  [[nodiscard]] const_reference operator()  (Idxs&&... idxs) const { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
+  [[nodiscard]] reference operator()  (Idxs&&... idxs) const { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
   [[nodiscard]]       reference operator()  (Idxs&&... idxs)       { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] const_reference flat_unchecked( size_type i) const {                                                                return desc_.is_flat_contiguous() ? data_handle()[i] : desc_.get_flat_unchecked(i); }
+  [[nodiscard]] reference flat_unchecked( size_type i) const {                                                                return desc_.is_flat_contiguous() ? data_handle()[i] : desc_.get_flat_unchecked(i); }
   [[nodiscard]]       reference flat_unchecked( size_type i)       {                                                                return desc_.is_flat_contiguous() ? data_handle()[i] : desc_.get_flat_unchecked(i); }
   // flat() checks bounds and supports negative indices.
-  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))               ; }
+  [[nodiscard]] reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))               ; }
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))               ; }
 
   // subset operations using N-dimensional slice specifiers.
@@ -1473,9 +1476,9 @@ public:
 
   // subset operations with boolean mask.
   template <boolean_expression BoolExpr>
-  [[nodiscard]] mask_view<const element_type> operator[](BoolExpr &&expr) const {
+  [[nodiscard]] mask_view<element_type> operator[](BoolExpr &&expr) const {
     NUMCXX_ASSERT(expr.size() == size(), "mask size must match array size");
-    return mask_view<const element_type>(backing_span(), resolve_mask_offsets(expr));
+    return mask_view<element_type>(backing_span(), resolve_mask_offsets(expr));
   }
   template <boolean_expression BoolExpr>
   [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr)       {
@@ -1561,7 +1564,7 @@ public:
   // clang-format on
 
 private:
-  [[nodiscard]] const_mdspan_type backing_span() const noexcept { return desc_.source(); }
+  [[nodiscard]] mdspan_type backing_span() const noexcept { return desc_.source(); }
   [[nodiscard]] mdspan_type backing_span() noexcept { return desc_.source(); }
 
   template <typename BoolExpr> std::vector<size_type> resolve_mask_offsets(const BoolExpr& expr) const {
@@ -1885,6 +1888,9 @@ public:
   using reference = typename mdspan_type::reference;
   using const_reference = typename const_mdspan_type::reference;
 
+  // Constness of a view handle is shallow, like std::mdspan/std::span.
+  // Use a view with const element_type for read-only access.
+
   // data_handle
   using data_handle_type = typename mdspan_type::data_handle_type;
   using const_data_handle_type = typename const_mdspan_type::data_handle_type;
@@ -1924,16 +1930,16 @@ public:
   // operator[] is unchecked and does not support negative indices.
 #if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202211L
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
-  [[nodiscard]] const_reference operator[]  (Idxs&&... idxs) const { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  [[nodiscard]] reference operator[]  (Idxs&&... idxs) const { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
   [[nodiscard]]       reference operator[]  (Idxs&&... idxs)       { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
 #else
-  [[nodiscard]] const_reference operator[]     (size_type i) const requires (rank() == 1) { return flat_unchecked(i); }
+  [[nodiscard]] reference operator[]     (size_type i) const requires (rank() == 1) { return flat_unchecked(i); }
   [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1) { return flat_unchecked(i); }
 #endif
   // operator() checks bounds and supports negative indices.
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
-  [[nodiscard]] const_reference operator()  (Idxs&&... idxs) const { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
+  [[nodiscard]] reference operator()  (Idxs&&... idxs) const { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
   [[nodiscard]]       reference operator()  (Idxs&&... idxs)       { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
 
@@ -1977,7 +1983,7 @@ public:
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] const_reference flat_unchecked(size_type i) const {
+  [[nodiscard]] reference flat_unchecked(size_type i) const {
     if (!desc_.has_reversed_dim()) {
       return desc_.source().data_handle()[desc_.source().accessor().physical_offset(i)];
     }
@@ -1997,7 +2003,7 @@ public:
     }, coords);
   }
   // flat() checks bounds and supports negative indices.
-  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
   [[nodiscard]] auto eval() const {
@@ -2388,6 +2394,9 @@ public:
   using const_reference = typename const_mdspan_type::reference;
   using       reference = typename       mdspan_type::reference;
 
+  // Constness of a view handle is shallow, like std::mdspan/std::span.
+  // Use a view with const element_type for read-only access.
+
   // data_handle
   using const_data_handle_type = typename const_mdspan_type::data_handle_type;
   using       data_handle_type = typename       mdspan_type::data_handle_type;
@@ -2407,14 +2416,14 @@ public:
   mask_view &operator=(const mask_view &v) { return detail::assign_array_values(*this, v); }
   ~mask_view() = default;
 
-  [[nodiscard]] const_reference     operator[]( size_type i) const {                         return flat_unchecked(i); }
+  [[nodiscard]] reference     operator[]( size_type i) const {                         return flat_unchecked(i); }
   [[nodiscard]]       reference     operator[]( size_type i)       {                         return flat_unchecked(i); }
-  [[nodiscard]] const_reference     operator()(index_type i) const { desc_.check_indices(i); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference     operator()(index_type i) const { desc_.check_indices(i); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]]       reference     operator()(index_type i)       { desc_.check_indices(i); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
-  [[nodiscard]] const_reference flat_unchecked( size_type i) const { return desc_.source().accessor().offset(desc_.source().data_handle(), i)[0]; }
+  [[nodiscard]] reference flat_unchecked( size_type i) const { return desc_.source().accessor().offset(desc_.source().data_handle(), i)[0]; }
   [[nodiscard]]       reference flat_unchecked( size_type i)       { return desc_.source().accessor().offset(desc_.source().data_handle(), i)[0]; }
-  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
   [[nodiscard]] value_type sum() const { return detail::reduce_sum(*this); }
