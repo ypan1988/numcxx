@@ -381,9 +381,10 @@ constexpr auto slice::normalize(size_type dim_len) const noexcept -> normalized_
   index_type start = 0, stop = 0;
   size_type offset = 0, extent = 0;
 
-  // Overflow-safe constexpr absolute value for the reversed case.
+  // Compute the reversed magnitude in the unsigned domain, including step_ == min().
   // std::abs is not constexpr for integral types before C++23.
-  const size_type stride = static_cast<size_type>(reversed ? -(step_ + 1) + 1 : step_);
+  const size_type stride =
+      reversed ? static_cast<size_type>(-(step_ + 1)) + 1 : static_cast<size_type>(step_);
 
   if (len == 0)
     return {0, 0, stride, reversed};

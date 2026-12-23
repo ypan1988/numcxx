@@ -1,5 +1,6 @@
 #include "numcxx.h"
 #include <gtest/gtest.h>
+#include <limits>
 
 using numcxx::slice;
 
@@ -245,4 +246,18 @@ TEST(SliceNormalizeTest, ReverseStartBoundary) {
   static_assert(both_below.offset == 0);
   static_assert(both_below.extent == 0);
   static_assert(both_below.reversed);
+}
+
+TEST(SliceNormalizeTest, MinimumStepStrideDoesNotOverflow) {
+  using index_type = numcxx::index_type;
+  using size_type = numcxx::size_type;
+
+  constexpr index_type step = std::numeric_limits<index_type>::min();
+  constexpr size_type expected_stride = static_cast<size_type>(-(step + 1)) + 1;
+  constexpr auto ns = slice({}, {}, step).normalize(5);
+
+  static_assert(ns.stride == expected_stride);
+  static_assert(ns.offset == 4);
+  static_assert(ns.extent == 5);
+  static_assert(ns.reversed);
 }
