@@ -63,11 +63,9 @@
 #define NUMCXX_INDEX_TYPE std::ptrdiff_t
 #endif
 
-#ifndef NUMCXX_DEFAULT_LAYOUT_LEFT
-// Row major (C / Numpy style) is used by default.
-// To use Column major (Fortran / Matlab style) as default layout, please uncomment the line below.
-// #define NUMCXX_DEFAULT_LAYOUT_LEFT
-#endif
+// Row-major (C / NumPy style) is the default.
+// Define NUMCXX_DEFAULT_LAYOUT_LEFT directly, or configure the CMake option
+// -DNUMCXX_DEFAULT_LAYOUT_LEFT=ON, for column-major (Fortran / MATLAB style).
 
 //===----------------------------------------------------------------------===//
 // Error Handling Configuration
@@ -1285,12 +1283,31 @@ void copy_list(const std::initializer_list<T>* first, const std::initializer_lis
 template <typename T, typename Iter> void copy_flat(std::initializer_list<T> list, Iter& iter) {
   copy_list(list.begin(), list.end(), iter);
 }
+
+// A nested initializer list is written in logical row-major order, independent
+// of the destination's physical layout.
+template <class Array, class List>
+void copy_nested_list(Array& array, const List& list) {
+  using value_type = typename Array::value_type;
+  if constexpr (std::same_as<typename Array::layout_type, layout_right>) {
+    auto it = array.data();
+    copy_flat(list, it);
+  } else {
+    std::vector<value_type> values(array.size());
+    auto it = values.begin();
+    copy_flat(list, it);
+    for (size_type i = 0; i < array.size(); ++i) {
+      const auto indices = unravel_index<layout_right>(i, array.extents());
+      std::apply([&array, &values, i](auto... idx) {
+        array(static_cast<size_type>(idx)...) = values[i];
+      }, indices);
+    }
+  }
+}
 } // namespace detail
 
 template <class Tp, class Ex, class Lp>
 ndarray<Tp, Ex, Lp>::ndarray(detail::nested_initializer_list_t<element_type, extents_type::rank()> list) {
-  static_assert(std::same_as<layout_type, layout_right>, "Nested initializer list is only supported for row-major "
-                                                           "(layout_right) arrays.");
   if (list.size() == 0)
     NUMCXX_THROW(std::invalid_argument, "empty initializer list not allowed");
 
@@ -1310,16 +1327,12 @@ ndarray<Tp, Ex, Lp>::ndarray(detail::nested_initializer_list_t<element_type, ext
     // dynamic extents: use derived shape
     elem_ = mdarray_type(derived);
   }
-  // flatten data
-  auto it = elem_.data();
-  detail::copy_flat(list, it);
+  detail::copy_nested_list(*this, list);
 }
 
 template <class Tp, class Ex, class Lp>
 ndarray<Tp, Ex, Lp>&
 ndarray<Tp, Ex, Lp>::operator=(detail::nested_initializer_list_t<value_type, extents_type::rank()> list) {
-  static_assert(std::same_as<layout_type, layout_right>, "Nested initializer list is only supported for row-major "
-                                                           "(layout_right) arrays.");
   if (list.size() == 0)
     NUMCXX_THROW(std::invalid_argument, "empty initializer list not allowed");
 
@@ -1331,8 +1344,7 @@ ndarray<Tp, Ex, Lp>::operator=(detail::nested_initializer_list_t<value_type, ext
       NUMCXX_THROW(std::invalid_argument, "initializer list shape does not match array extents");
   }
 
-  auto it = data();
-  detail::copy_flat(list, it);
+  detail::copy_nested_list(*this, list);
   return *this;
 }
 

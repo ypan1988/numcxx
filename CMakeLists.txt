@@ -29,6 +29,7 @@ option(NUMCXX_ENABLE_TESTS      "Enable tests."              Off)
 option(NUMCXX_ENABLE_EXAMPLES   "Build examples."            Off)
 option(NUMCXX_ENABLE_BENCHMARKS "Build benchmarks."          Off)
 option(NUMCXX_ENABLE_CLANG_TIDY "Enable clang-tidy analysis" Off)
+option(NUMCXX_DEFAULT_LAYOUT_LEFT "Use column-major layout as the default layout." Off)
 option(NUMCXX_ENABLE_COVERAGE   "Enable code coverage"       Off)
 
 if (NUMCXX_ENABLE_CLANG_TIDY)
@@ -72,6 +73,10 @@ target_include_directories(numcxx
 )
 
 target_compile_features(numcxx INTERFACE cxx_std_20)
+
+if (NUMCXX_DEFAULT_LAYOUT_LEFT)
+  target_compile_definitions(numcxx INTERFACE NUMCXX_DEFAULT_LAYOUT_LEFT)
+endif()
 
 install(
     DIRECTORY include/

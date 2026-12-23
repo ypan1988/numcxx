@@ -159,10 +159,10 @@ TEST(IndirectViewIxTest, NegativeStepSliceBeforeDiscrete) {
   EXPECT_EQ(selected(0, 1), 2);
   EXPECT_EQ(selected(1, 0), 6);
   EXPECT_EQ(selected(1, 1), 5);
-  EXPECT_EQ(selected.flat_unchecked(0), 3);
-  EXPECT_EQ(selected.flat_unchecked(1), 2);
-  EXPECT_EQ(selected.flat_unchecked(2), 6);
-  EXPECT_EQ(selected.flat_unchecked(3), 5);
+  for (size_type i = 0; i < selected.size(); ++i) {
+    const auto coordinates = unravel_index<default_layout>(i, selected.extents());
+    EXPECT_EQ(selected.flat_unchecked(i), selected(coordinates[0], coordinates[1]));
+  }
 }
 
 TEST(IndirectViewIxTest, PaddingTailWithFullExtent) {
@@ -285,12 +285,10 @@ TEST(IndirectViewIxTest, RowReversalBeforeColumnDiscrete) {
   EXPECT_EQ(selected(1, 1), 6);
   EXPECT_EQ(selected(2, 0), 1);
   EXPECT_EQ(selected(2, 1), 3);
-  EXPECT_EQ(selected.flat_unchecked(0), 7);
-  EXPECT_EQ(selected.flat_unchecked(1), 9);
-  EXPECT_EQ(selected.flat_unchecked(2), 4);
-  EXPECT_EQ(selected.flat_unchecked(3), 6);
-  EXPECT_EQ(selected.flat_unchecked(4), 1);
-  EXPECT_EQ(selected.flat_unchecked(5), 3);
+  for (size_type i = 0; i < selected.size(); ++i) {
+    const auto coordinates = unravel_index<default_layout>(i, selected.extents());
+    EXPECT_EQ(selected.flat_unchecked(i), selected(coordinates[0], coordinates[1]));
+  }
 }
 
 TEST(IndirectViewIxTest, ParenAndBracketEquivalence) {

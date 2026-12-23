@@ -37,7 +37,7 @@
 	+ **`Extents`**: describes the rank (i.e., number of dimensions) and size of each dimension. You can choose:
 	    + Dynamic extents with `dextents<Rank>` (e.g., dextents<2> for a 2-D ndarray whose shape is decided at run-time).
 		+ Compile-time extents with `extents<Dims...>`(e.g., extents<2, 3> for a fixed 2x3 ndarray).
-	+ **`LayoutPolicy`**: specifies how multidimensional indices are mapped to linear storage. Two options are available, namely `layout_right`(i.e., row-major ordering, the default) and `layout_left` (i.e., column-major ordering).
+	+ **`LayoutPolicy`**: specifies how multidimensional indices are mapped to linear storage. Two options are available, namely `layout_right` (row-major ordering) and `layout_left` (column-major ordering). Row-major is the default; configure with `-DNUMCXX_DEFAULT_LAYOUT_LEFT=ON` to use column-major as the default layout.
 + Constructors:
     + `ndarray(SizeTypes... dyn_exts)` - with dynamic extents (rank must match `Extents::rank()`).
     + `ndarray(const ndarray &other)` - copy constructor.

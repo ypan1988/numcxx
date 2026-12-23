@@ -80,7 +80,10 @@ TEST(NdarrayIteratorTest, IterationFollowsPhysicalStorageOrderForLayoutLeft) {
   const std::vector<int> expected{0, 10, 1, 11, 2, 12};
   EXPECT_EQ(std::vector<int>(a.begin(), a.end()), expected);
   EXPECT_EQ(a.flat(0), 0);
-  EXPECT_EQ(a.flat(1), 1);
+  for (numcxx::size_type i = 0; i < a.size(); ++i) {
+    const auto coordinates = numcxx::unravel_index<numcxx::default_layout>(i, a.extents());
+    EXPECT_EQ(a.flat(i), a(coordinates[0], coordinates[1]));
+  }
 }
 
 TEST(NdarrayIteratorTest, EmptyArrayHasEmptyRange) {

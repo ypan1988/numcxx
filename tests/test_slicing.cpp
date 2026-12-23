@@ -239,10 +239,10 @@ TEST_F(SlicingTest, ReverseColumnsLinearAccess) {
   auto v = a(full_extent, slice({}, {}, -1));
 
   EXPECT_EQ(v.flat(0), 4);
-  EXPECT_EQ(v.flat(1), 3);
-  EXPECT_EQ(v.flat(2), 2);
-  EXPECT_EQ(v.flat(3), 1);
-  EXPECT_EQ(v.flat(4), 0);
+  for (numcxx::size_type i = 0; i < v.size(); ++i) {
+    const auto coordinates = numcxx::unravel_index<numcxx::default_layout>(i, v.extents());
+    EXPECT_EQ(v.flat(i), v(coordinates[0], coordinates[1]));
+  }
 
   v.flat(0) = 40;
   EXPECT_EQ(a(0, 4), 40);
@@ -256,17 +256,19 @@ TEST_F(SlicingTest, ReverseViewMaskUsesLogicalOffsets) {
   auto selected = v[v > 10];
 
   ASSERT_EQ(selected.size(), 9);
-  EXPECT_EQ(selected[0], 14);
-  EXPECT_EQ(selected[1], 13);
-  EXPECT_EQ(selected[2], 12);
-  EXPECT_EQ(selected[3], 11);
-  EXPECT_EQ(selected[4], 19);
-  EXPECT_EQ(selected[8], 15);
+  numcxx::size_type selected_index = 0;
+  for (numcxx::size_type i = 0; i < v.size(); ++i) {
+    const auto coordinates = numcxx::unravel_index<numcxx::default_layout>(i, v.extents());
+    const int value = v(coordinates[0], coordinates[1]);
+    if (value > 10)
+      EXPECT_EQ(selected(selected_index++), value);
+  }
+  EXPECT_EQ(selected_index, selected.size());
 
   const auto& const_view = v;
   auto const_selected = const_view[v > 10];
-  EXPECT_EQ(const_selected[0], 14);
-  EXPECT_EQ(const_selected[8], 15);
+  for (numcxx::size_type i = 0; i < selected.size(); ++i)
+    EXPECT_EQ(const_selected(i), selected(i));
 
   selected = -1;
   EXPECT_EQ(a(2, 4), -1);

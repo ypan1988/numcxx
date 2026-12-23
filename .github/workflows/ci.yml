@@ -12,6 +12,7 @@ jobs:
     strategy:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
+        layout: [OFF, ON]
       max-parallel: 1
     runs-on: ${{ matrix.os }}
     steps:
@@ -38,7 +39,7 @@ jobs:
       run: |
         mkdir -p build
         cd build
-        cmake .. -G Ninja -DCMAKE_BUILD_TYPE=Release -DNUMCXX_ENABLE_TESTS=ON
+        cmake .. -G Ninja -DCMAKE_BUILD_TYPE=Release -DNUMCXX_ENABLE_TESTS=ON -DNUMCXX_DEFAULT_LAYOUT_LEFT=${{ matrix.layout }}
 
     - name: Build
       shell: bash

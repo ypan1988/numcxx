@@ -88,13 +88,15 @@ TEST(NdarrayETLayoutTest, FlatAccessIsMutableAndLayoutIndependent) {
   A(1, 0) = 3;
   A(1, 1) = 4;
 
+  const auto coord1 = numcxx::unravel_index<numcxx::default_layout>(1, A.extents());
+  const auto coord2 = numcxx::unravel_index<numcxx::default_layout>(2, A.extents());
   static_assert(std::is_same_v<decltype(A.flat(0)), int&>);
   A.flat(1) = 20;
-  EXPECT_EQ(A(0, 1), 20);
-  EXPECT_EQ(A.flat(2), 3);
+  EXPECT_EQ(A(coord1[0], coord1[1]), 20);
+  EXPECT_EQ(A.flat(2), A(coord2[0], coord2[1]));
   static_assert(std::is_same_v<decltype(A.flat_unchecked(0)), int&>);
   A.flat_unchecked(2) = 30;
-  EXPECT_EQ(A(1, 0), 30);
+  EXPECT_EQ(A(coord2[0], coord2[1]), 30);
   EXPECT_EQ(A.flat(2), A.flat_unchecked(2));
 
   const auto& const_A = A;

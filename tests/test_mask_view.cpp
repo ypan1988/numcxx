@@ -1,6 +1,10 @@
 #include "numcxx.h"
 #include <gtest/gtest.h>
 
+#include <array>
+#include <type_traits>
+#include <vector>
+
 // ==================== mask_view Construction Tests ====================
 
 TEST(MaskViewConstructionTest, FromNdarrayWithBoolExpr) {
@@ -127,22 +131,39 @@ TEST(NdarrayIndirectTest, IndexArrayAndGsliceSource) {
 }
 
 TEST(MaskViewConstructionTest, FromNdarrayRank2UsesLogicalFlatOrder) {
+  using size_type = numcxx::size_type;
   numcxx::dmat a = {{1, 2, 3}, {4, 5, 6}};
-  auto selected = a[a > 2.0];
 
-  ASSERT_EQ(selected.size(), 4);
-  const double expected[] = {3.0, 4.0, 5.0, 6.0};
-  for (numcxx::size_type i = 0; i < selected.size(); ++i)
+  std::vector<double> expected;
+  std::array<size_type, 2> first{};
+  bool found_first = false;
+  for (size_type i = 0; i < a.size(); ++i) {
+    const auto coordinates = numcxx::unravel_index<numcxx::default_layout>(i, a.extents());
+    const double value = 3.0 * static_cast<double>(coordinates[0]) + static_cast<double>(coordinates[1]) + 1.0;
+    if (value > 2.0) {
+      expected.push_back(value);
+      if (!found_first) {
+        first = coordinates;
+        found_first = true;
+      }
+    }
+  }
+
+  auto selected = a[a > 2.0];
+  ASSERT_EQ(selected.size(), expected.size());
+  for (size_type i = 0; i < selected.size(); ++i)
     EXPECT_EQ(selected(i), expected[i]);
 
   selected(0) = 30.0;
-  EXPECT_EQ(a(0, 2), 30.0);
+  EXPECT_EQ(a(first[0], first[1]), 30.0);
+  expected[0] = 30.0;
 
   const auto& const_a = a;
   auto const_selected = const_a[const_a > 2.0];
   static_assert(std::is_const_v<typename decltype(const_selected)::element_type>);
-  EXPECT_EQ(const_selected(0), 30.0);
-  EXPECT_EQ(const_selected(3), 6.0);
+  ASSERT_EQ(const_selected.size(), expected.size());
+  for (size_type i = 0; i < const_selected.size(); ++i)
+    EXPECT_EQ(const_selected(i), expected[i]);
 
   auto none = a[a < 0.0];
   EXPECT_TRUE(none.empty());
@@ -152,20 +173,31 @@ TEST(MaskViewConstructionTest, FromNdarrayRank2UsesLogicalFlatOrder) {
 }
 
 TEST(MaskViewConstructionTest, FromNdarrayRank2UsesLogicalOrderForLayoutLeft) {
+  using size_type = numcxx::size_type;
   numcxx::ndarray<int, numcxx::dextents<2>, numcxx::layout_left> a(2, 3);
-  for (numcxx::size_type i = 0; i < 2; ++i)
-    for (numcxx::size_type j = 0; j < 3; ++j)
+  for (size_type i = 0; i < 2; ++i)
+    for (size_type j = 0; j < 3; ++j)
       a(i, j) = static_cast<int>(3 * i + j + 1);
 
+  std::vector<int> expected;
+  std::array<size_type, 2> first{};
+  for (size_type i = 0; i < a.size(); ++i) {
+    const auto coordinates = numcxx::unravel_index<numcxx::default_layout>(i, a.extents());
+    const int value = 3 * static_cast<int>(coordinates[0]) + static_cast<int>(coordinates[1]) + 1;
+    if (value > 2) {
+      if (expected.empty())
+        first = coordinates;
+      expected.push_back(value);
+    }
+  }
+
   auto selected = a[a > 2];
-  ASSERT_EQ(selected.size(), 4);
-  EXPECT_EQ(selected(0), 3);
-  EXPECT_EQ(selected(1), 4);
-  EXPECT_EQ(selected(2), 5);
-  EXPECT_EQ(selected(3), 6);
+  ASSERT_EQ(selected.size(), expected.size());
+  for (size_type i = 0; i < selected.size(); ++i)
+    EXPECT_EQ(selected(i), expected[i]);
 
   selected(0) = 30;
-  EXPECT_EQ(a(0, 2), 30);
+  EXPECT_EQ(a(first[0], first[1]), 30);
 }
 
 TEST(MaskViewConstructionTest, FromNdarrayBooleanArrayAndRank3) {
