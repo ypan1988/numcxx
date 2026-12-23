@@ -222,6 +222,15 @@ View handles use shallow const semantics, like `std::mdspan` and `std::span`: a
 with a `const` element type, such as the views obtained from a `const ndarray`,
 for read-only access.
 
+### Error handling
+
+Invalid public API input is reported with exceptions: checked indexing,
+out-of-range indices, invalid slices or ranges, mask-size mismatches, and shape
+mismatches throw `std::out_of_range` or `std::invalid_argument`. Defining
+`NUMCXX_NO_DEBUG` disables internal assertions only; it does not disable input
+validation. With `NUMCXX_NO_EXCEPTIONS`, reported errors terminate through the
+configured failure handler instead.
+
 <a id="slice-def"></a>
 ### `slice`
 

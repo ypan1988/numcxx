@@ -1,4 +1,4 @@
-//===-------------------------------numcxx.h-------------------------------===//
+﻿//===-------------------------------numcxx.h-------------------------------===//
 //
 // Portions of this file are derived from the LLVM libc++ `valarray` code.
 // Original libc++ source code is licensed under the Apache License v2.0 with
@@ -70,6 +70,8 @@
 //===----------------------------------------------------------------------===//
 // Error Handling Configuration
 //===----------------------------------------------------------------------===//
+// NUMCXX_ASSERT is for internal invariants only. Invalid user input is
+// reported with NUMCXX_THROW as std::invalid_argument or std::out_of_range.
 #ifndef NUMCXX_NO_DEBUG
 #define NUMCXX_ASSERT(expr, msg) ((expr) ? (void)0 : ::numcxx::detail::fail("Assertion failed (" #expr ")", (msg)))
 #else
@@ -522,6 +524,35 @@ constexpr void check_element_indices(const Extents& extents, Idxs&&... idxs) {
                                   " with size " + std::to_string(dim_len);
       NUMCXX_THROW(std::out_of_range, message);
     }
+  }
+}
+
+inline void check_slice_step(const slice& s) {
+  if (!s.is_valid())
+    NUMCXX_THROW(std::invalid_argument, "slice step must not be zero");
+}
+
+template <class I, class J>
+void check_pair_range(const std::pair<I, J>& range, size_type dim_len) {
+  if constexpr (std::signed_integral<I>)
+    if (range.first < 0)
+      NUMCXX_THROW(std::invalid_argument, "range start must be non-negative");
+  if constexpr (std::signed_integral<J>)
+    if (range.second < 0)
+      NUMCXX_THROW(std::invalid_argument, "range end must be non-negative");
+  const size_type first = static_cast<size_type>(range.first);
+  const size_type last = static_cast<size_type>(range.second);
+  if (first > last)
+    NUMCXX_THROW(std::invalid_argument, "range start must not exceed range end");
+  if (last > dim_len)
+    NUMCXX_THROW(std::invalid_argument, "range out of bounds");
+}
+
+inline void check_indirect_index(size_type index, size_type dim_len) {
+  if (index >= dim_len) {
+    const std::string message = "indirect_view index " + std::to_string(index) +
+                                " out of bounds for size " + std::to_string(dim_len);
+    NUMCXX_THROW(std::out_of_range, message);
   }
 }
 
@@ -1045,14 +1076,16 @@ public:
   // mask indexing using a boolean expression.
   template <boolean_expression BoolExpr>
   [[nodiscard]] mask_view<const element_type> operator[](BoolExpr &&expr) const {
-    NUMCXX_ASSERT(expr.size() == size(), "mask size must match array size");
+    if (expr.size() != size())
+    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
     const auto span = to_mdspan();
     auto offsets = resolve_mask_offsets(span, expr);
     return mask_view<const element_type>(span, std::move(offsets));
   }
   template <boolean_expression BoolExpr>
   [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr)       {
-    NUMCXX_ASSERT(expr.size() == size(), "mask size must match array size");
+    if (expr.size() != size())
+    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
     const auto span = to_mdspan();
     auto offsets = resolve_mask_offsets(span, expr);
     return mask_view<      element_type>(span, std::move(offsets));
@@ -1477,12 +1510,14 @@ public:
   // subset operations with boolean mask.
   template <boolean_expression BoolExpr>
   [[nodiscard]] mask_view<element_type> operator[](BoolExpr &&expr) const {
-    NUMCXX_ASSERT(expr.size() == size(), "mask size must match array size");
+    if (expr.size() != size())
+    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
     return mask_view<element_type>(backing_span(), resolve_mask_offsets(expr));
   }
   template <boolean_expression BoolExpr>
   [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr)       {
-    NUMCXX_ASSERT(expr.size() == size(), "mask size must match array size");
+    if (expr.size() != size())
+    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
     return mask_view<      element_type>(backing_span(), resolve_mask_offsets(expr));
   }
 
@@ -1613,7 +1648,7 @@ inline size_type to_submdspan_arg(index_type idx, size_type dim_len, bool& is_in
 // Convert a slice to a submdspan extent_slice argument.
 inline auto to_submdspan_arg(const slice& s, size_type dim_len, bool& is_index, bool& reversed,
                              bool src_reversed = false) {
-  NUMCXX_ASSERT(s.is_valid(), "invalid slice");
+  check_slice_step(s);
   is_index = false;
 
   // std::extent_slice only represents forward slices.
@@ -1649,16 +1684,10 @@ template <typename I, typename J>
   requires std::integral<I> && std::integral<J>
 auto to_submdspan_arg(const std::pair<I, J>& p, size_type dim_len, bool& is_index, bool& reversed,
                       bool src_reversed = false) {
-  if constexpr (std::signed_integral<I>)
-    NUMCXX_ASSERT(p.first >= 0, "Range start must be non-negative");
-  if constexpr (std::signed_integral<J>)
-    NUMCXX_ASSERT(p.second >= 0, "Range end must be non-negative");
+  check_pair_range(p, dim_len);
 
   const size_type first = static_cast<size_type>(p.first);
   const size_type second = static_cast<size_type>(p.second);
-
-  NUMCXX_ASSERT(first <= second, "Range start must not exceed range end");
-  NUMCXX_ASSERT(second <= dim_len, "Range out of bounds");
 
   is_index = false;
   reversed = src_reversed;
@@ -2155,7 +2184,7 @@ auto make_indirect_view_from_base(BaseView&& base_view,
     if (mappings[r]) {
       auto& indices = *mappings[r];
       for (auto& index : indices) {
-        NUMCXX_ASSERT(index < view_extents[r], "indirect_view index out of bounds");
+        check_indirect_index(index, view_extents[r]);
         if (reverse_dims[r])
           index = view_extents[r] - 1 - index;
         index *= strides[r];
@@ -2235,18 +2264,13 @@ axis_selection make_axis_selection(const Arg& arg, size_type dim_len, bool src_r
   if constexpr (std::same_as<argument_type, ::numcxx::detail::full_extent_t>) {
     return {0, 1, dim_len, src_reversed};
   } else if constexpr (integral_pair<argument_type>) {
-    if constexpr (std::signed_integral<decltype(arg.first)>)
-      NUMCXX_ASSERT(arg.first >= 0, "Range start must be non-negative");
-    if constexpr (std::signed_integral<decltype(arg.second)>)
-      NUMCXX_ASSERT(arg.second >= 0, "Range end must be non-negative");
+    check_pair_range(arg, dim_len);
     const size_type first = static_cast<size_type>(arg.first);
     const size_type last = static_cast<size_type>(arg.second);
-    NUMCXX_ASSERT(first <= last, "Range start must not exceed range end");
-    NUMCXX_ASSERT(last <= dim_len, "Range out of bounds");
     return {src_reversed ? dim_len - last : first, 1, last - first, src_reversed};
   } else {
     static_assert(std::same_as<argument_type, slice>);
-    NUMCXX_ASSERT(arg.is_valid(), "invalid slice");
+    check_slice_step(arg);
     const auto normalized = arg.normalize(dim_len);
     size_type start = normalized.offset;
     if (src_reversed && normalized.extent != 0) {
@@ -2298,7 +2322,7 @@ auto make_indirect_view_from_indirect_impl(View& source, const Tuple& args, std:
         mapping.emplace();
         mapping->reserve(indices.size());
         for (auto index : indices) {
-          NUMCXX_ASSERT(index < dim_len, "indirect_view index out of bounds");
+          check_indirect_index(index, dim_len);
           const size_type coordinate = src_reversed ? dim_len - 1 - index : index;
           mapping->push_back(source_accessor.axis_offset(Is, coordinate));
         }
