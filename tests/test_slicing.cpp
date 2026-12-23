@@ -321,3 +321,19 @@ TEST_F(SlicingTest, PartialScalarIndexingIsBoundsChecked) {
   EXPECT_EQ(empty(1).extent(0), 0);
   EXPECT_THROW((void)empty(full_extent, 0), std::out_of_range);
 }
+
+TEST_F(SlicingTest, ReverseSliceStartBelowBeginningIsEmpty) {
+  auto v = a(slice(-100, {}, -1), full_extent);
+  EXPECT_TRUE(v.empty());
+  EXPECT_EQ(v.extent(0), 0);
+
+  auto strided = a(slice(-100, {}, -2), full_extent);
+  EXPECT_TRUE(strided.empty());
+
+  auto below = a(slice(-5, {}, -1), full_extent);
+  EXPECT_TRUE(below.empty());
+
+  auto first_only = a(slice(-4, {}, -1), full_extent);
+  ASSERT_EQ(first_only.extent(0), 1);
+  EXPECT_EQ(first_only(0, 0), a(0, 0));
+}

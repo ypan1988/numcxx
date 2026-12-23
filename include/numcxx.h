@@ -410,7 +410,9 @@ constexpr auto slice::normalize(size_type dim_len) const noexcept -> normalized_
     start = start_.value_or(len - 1);
     if (start < 0)
       start += len;
-    start = std::clamp(start, index_type(0), len - 1);
+    // In reverse slices -1 is the sentinel "before the first element".
+    // Preserve it for starts that fall below the beginning of the dimension.
+    start = std::clamp(start, index_type(-1), len - 1);
 
     // Resolve the stop index.
     //
@@ -430,7 +432,7 @@ constexpr auto slice::normalize(size_type dim_len) const noexcept -> normalized_
     // NumPy reverse slices are empty when start <= stop.
     bool empty_slice = start <= stop;
     if (empty_slice)
-      offset = static_cast<size_type>(start);
+      offset = start < 0 ? 0 : static_cast<size_type>(start);
     else {
       // Compute the last index visited by the reverse slice.
       // This becomes the offset of the equivalent forward

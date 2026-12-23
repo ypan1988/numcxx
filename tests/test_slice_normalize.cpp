@@ -219,3 +219,30 @@ TEST(SliceNormalizeTest, ReverseExplicitMinusOneStop) {
 
   static_assert(ns.extent == 0);
 }
+
+TEST(SliceNormalizeTest, ReverseStartBelowBeginningIsEmpty) {
+  constexpr slice s(-100, {}, -1);
+  constexpr auto ns = s.normalize(5);
+
+  static_assert(ns.offset == 0);
+  static_assert(ns.extent == 0);
+  static_assert(ns.stride == 1);
+  static_assert(ns.reversed);
+}
+
+TEST(SliceNormalizeTest, ReverseStartBoundary) {
+  constexpr auto below = slice(-6, {}, -1).normalize(5);
+  static_assert(below.offset == 0);
+  static_assert(below.extent == 0);
+  static_assert(below.reversed);
+
+  constexpr auto first_only = slice(-5, {}, -1).normalize(5);
+  static_assert(first_only.offset == 0);
+  static_assert(first_only.extent == 1);
+  static_assert(first_only.reversed);
+
+  constexpr auto both_below = slice(-100, -100, -1).normalize(5);
+  static_assert(both_below.offset == 0);
+  static_assert(both_below.extent == 0);
+  static_assert(both_below.reversed);
+}
