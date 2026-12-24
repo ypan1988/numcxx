@@ -160,6 +160,11 @@ View handles provide `.eval()` to materialize an owning copy as
 view's extents type, including static extents and mixed static/dynamic
 extents; its elements are stored independently in the default layout.
 
+`gslice_view` and `indirect_view` values are created by array slicing
+operations. Their mdspan descriptors and indirect accessors are internal
+representation details and are not public constructor inputs. Copying, moving
+and assigning existing view handles remain supported.
+
 <a id="reductions"></a>
 ## Reductions
 

@@ -32,6 +32,20 @@ static_assert(!slice_specifier<std::integral_constant<bool, true>>);
 static_assert(!elem_access_arguments<1, bool>);
 static_assert(!gslice_view_arguments<1, bool>);
 
+template <class View>
+concept DirectlyConstructibleFromMdspan = requires(typename View::mdspan_type span,
+                                                   std::array<bool, View::rank()> reverse) {
+  View(std::move(span), reverse);
+};
+
+template <class View>
+concept DirectlyConstructibleFromAccessor = requires(typename View::data_handle_type data,
+                                                     typename View::extents_type extents,
+                                                     typename View::accessor_type accessor,
+                                                     std::array<bool, View::rank()> reverse) {
+  View(std::move(data), std::move(extents), std::move(accessor), reverse);
+};
+
 // ----------------------------------------------------------------------------
 // Test fixture
 // ----------------------------------------------------------------------------
@@ -40,6 +54,18 @@ class SlicingTest : public ::testing::Test {
 protected:
   dmat a{{0, 1, 2, 3, 4}, {5, 6, 7, 8, 9}, {10, 11, 12, 13, 14}, {15, 16, 17, 18, 19}};
 };
+
+TEST(ViewConstructionTest, ViewsAreConstructedOnlyBySlicingFactories) {
+  numcxx::dmat a = {{1.0, 2.0, 3.0}, {4.0, 5.0, 6.0}};
+  auto sliced = a(numcxx::full_extent, numcxx::full_extent);
+  auto indirect = a(numcxx::full_extent, numcxx::uvec{0, 2});
+
+  static_assert(!DirectlyConstructibleFromMdspan<decltype(sliced)>);
+  static_assert(!DirectlyConstructibleFromMdspan<decltype(indirect)>);
+  static_assert(!DirectlyConstructibleFromAccessor<decltype(indirect)>);
+  EXPECT_EQ(sliced(1, 2), 6.0);
+  EXPECT_EQ(indirect(0, 1), 3.0);
+}
 
 // ----------------------------------------------------------------------------
 // Scalar indexing

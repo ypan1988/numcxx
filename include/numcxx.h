@@ -1522,6 +1522,18 @@ ndarray<Tp, Ex, Lp>::operator=(detail::nested_initializer_list_t<value_type, ext
   return *this;
 }
 
+namespace detail {
+namespace indexing {
+// Views are built from a validated descriptor; slicing factories are the only public construction path.
+struct view_factory {
+  template <class View, class Desc>
+  static View make(Desc&& desc) {
+    return View(std::forward<Desc>(desc));
+  }
+};
+} // namespace indexing
+} // namespace detail
+
 // [numcxx.gslice_view]
 template <class ElementType, class Extents, class LayoutPolicy = default_layout> class gslice_view {
 public:
@@ -1567,8 +1579,6 @@ public:
   gslice_view() = delete;
   gslice_view(const gslice_view &) = default;
   gslice_view(gslice_view &&) noexcept = default;
-  explicit gslice_view(mdspan_type span, std::array<bool, extents_type::rank()> reverse = {})
-      : desc_(std::move(span), reverse) {}
   ~gslice_view() = default;
 
   // assignment: assigns values into the current view, as for scalar/expression assignment
@@ -1736,6 +1746,9 @@ public:
   // clang-format on
 
 private:
+  explicit gslice_view(detail::indexing::mdspan_desc<mdspan_type> desc) : desc_(std::move(desc)) {}
+  friend struct detail::indexing::view_factory;
+
   [[nodiscard]] mdspan_type backing_span() const noexcept { return desc_.source(); }
   [[nodiscard]] mdspan_type backing_span() noexcept { return desc_.source(); }
 
@@ -1854,8 +1867,9 @@ auto make_gslice_view_impl(MdSpan&& src, const std::array<bool, N>& src_reverse_
   using sub_mdspan_type = std::decay_t<decltype(sub_mdspan)>;
   constexpr std::size_t new_rank = sub_mdspan_type::rank();
   const auto reverse_dims = make_reverse_dims<new_rank>(is_index_arr, reversed_arr);
-  return gslice_view<typename sub_mdspan_type::element_type, typename sub_mdspan_type::extents_type,
-                     typename sub_mdspan_type::layout_type>(sub_mdspan, reverse_dims);
+  using view_type = gslice_view<typename sub_mdspan_type::element_type, typename sub_mdspan_type::extents_type,
+                                typename sub_mdspan_type::layout_type>;
+  return view_factory::make<view_type>(mdspan_desc<sub_mdspan_type>(std::move(sub_mdspan), reverse_dims));
 }
 
 template <typename MdSpan, typename... Args>
@@ -2062,13 +2076,6 @@ public:
   // assignment: assigns values into the current view, as for scalar/expression assignment
   indirect_view& operator=(const indirect_view& v) { return detail::assign_array_values(*this, v); }
 
-  explicit indirect_view(mdspan_type span, std::array<bool, extents_type::rank()> reverse = {})
-      : desc_(std::move(span), reverse) {}
-
-  indirect_view(data_handle_type data, extents_type extents, accessor_type accessor,
-                std::array<bool, extents_type::rank()> reverse = {})
-      : indirect_view(mdspan_type(data, extents, std::move(accessor)), reverse) {}
-
   ~indirect_view() = default;
 
   // N-dimensional element access.
@@ -2203,6 +2210,9 @@ public:
   // clang-format on
 
 private:
+  explicit indirect_view(detail::indexing::mdspan_desc<mdspan_type> desc) : desc_(std::move(desc)) {}
+  friend struct detail::indexing::view_factory;
+
   template <template <class> class Op> auto apply_unary_op() const {
     return detail::make_unary_op<Op<value_type>>(*this);
   }
@@ -2304,8 +2314,10 @@ auto make_indirect_view_from_base(BaseView&& base_view,
     }
   }
 
-  return view_type(base_view.data_handle(), extents_type(view_extents),
-                   accessor_type(std::move(mappings), 0, axis_offsets, view_extents, strides), reverse_dims);
+  using mdspan_type = typename view_type::mdspan_type;
+  mdspan_type span(base_view.data_handle(), extents_type(view_extents),
+                   accessor_type(std::move(mappings), 0, axis_offsets, view_extents, strides));
+  return view_factory::make<view_type>(mdspan_desc<mdspan_type>(std::move(span), reverse_dims));
 }
 
 template <std::size_t Rank, typename MdSpan, typename... Args>
@@ -2425,9 +2437,10 @@ auto make_indirect_view_from_indirect_impl(View& source, const Tuple& args, std:
     }
   }(), ...);
 
-  return view_type(source.data_handle(), extents_type(result_extents),
-                   accessor_type(std::move(mappings), base_offset, axis_offsets, result_extents, strides),
-                   reverse_dims);
+  using mdspan_type = typename view_type::mdspan_type;
+  mdspan_type span(source.data_handle(), extents_type(result_extents),
+                   accessor_type(std::move(mappings), base_offset, axis_offsets, result_extents, strides));
+  return view_factory::make<view_type>(mdspan_desc<mdspan_type>(std::move(span), reverse_dims));
 }
 
 template <size_type Rank, class View, class... Args>
