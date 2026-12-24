@@ -14,6 +14,8 @@ using namespace numcxx;
 
 static_assert(slice_specifier<int>);
 static_assert(slice_specifier<long>);
+static_assert(scalar_index<char>);
+static_assert(scalar_index<const int&>);
 static_assert(slice_specifier<slice>);
 static_assert(slice_specifier<detail::full_extent_t>);
 static_assert(slice_specifier<std::pair<int, int>>);
@@ -22,6 +24,13 @@ static_assert(slice_specifier<std::pair<long, unsigned>>);
 
 static_assert(!slice_specifier<double>);
 static_assert(!slice_specifier<std::pair<double, double>>);
+static_assert(!scalar_index<bool>);
+static_assert(!scalar_index<const bool&>);
+static_assert(!slice_specifier<bool>);
+static_assert(!slice_specifier<std::pair<bool, int>>);
+static_assert(!slice_specifier<std::integral_constant<bool, true>>);
+static_assert(!elem_access_arguments<1, bool>);
+static_assert(!gslice_view_arguments<1, bool>);
 
 // ----------------------------------------------------------------------------
 // Test fixture

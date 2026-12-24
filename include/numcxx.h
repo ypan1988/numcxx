@@ -281,7 +281,8 @@ concept integral_constant_like =
     std::convertible_to<Tp, std::remove_cvref_t<decltype(Tp::value)>>;
 
 template <class Tp>
-concept scalar_index = std::integral<std::remove_cvref_t<Tp>> ||
+concept scalar_index = (std::integral<std::remove_cvref_t<Tp>> &&
+                        !std::same_as<std::remove_cvref_t<Tp>, bool>) ||
                        integral_constant_like<std::remove_cvref_t<Tp>>;
 
 template <class Tp> struct is_extent_slice_type : std::false_type {};

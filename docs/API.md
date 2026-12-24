@@ -327,7 +327,9 @@ view metadata. Integral-constant-like values are accepted; an `extent_slice`
 preserves its static extent and stride types.
 
 NumCxx's scalar integer lookup still supports negative indices as a documented
-NumPy-style extension; native range selectors do not.
+NumPy-style extension; native range selectors do not. `bool` is not accepted as
+a scalar index; boolean values remain reserved for mask and boolean-expression
+semantics.
 
 <a id="indirect-view-def"></a>
 ### Fancy indexing
