@@ -197,7 +197,7 @@ Selection is divided into basic slicing, fancy indexing, and mask indexing.
 
 | Operation | Selectors | Direct syntax | Packaged syntax | Result |
 |---|---|---|---|---|
-| basic slicing | integer, `slice`, pair, `full_extent` | `A(...)` | `A[gslice(...)]` | `gslice_view` |
+| basic slicing | integer, `slice`, `full_extent`, native `submdspan` selectors | `A(...)` | `A[gslice(...)]` | `gslice_view` |
 | fancy indexing | basic slicing + `uvec` | `A(...)` | `A[indirect(...)]` | `indirect_view` |
 | mask indexing | boolean mask | - | `A[mask]` | `mask_view` |
 
@@ -265,7 +265,15 @@ configured failure handler instead.
   - an integer selects one element and removes that dimension;
   - a `slice` selects a range and retains that dimension;
   - `full_extent` selects the whole dimension;
-  - a pair such as `{1, 4}` is equivalent to `slice(1, 4)`.
+  - a two-element pair-like value such as `std::array<int, 2>{1, 4}` selects the forward range `[1, 4)`;
+  - native `extent_slice` and `range_slice` select forward strided ranges.
+- Prefer `full_extent` over `slice()` in native-style code: both select the
+  whole dimension.
+- `slice` is the NumPy-style high-level selector: it supports negative bounds,
+  clamping and negative steps. Native selectors are forward-only and follow
+  strict `submdspan` semantics; they do not clamp or reverse. For example, a
+  `std::pair{1, 4}` matches `slice(1, 4)` only for a non-negative, in-bounds
+  forward range.
 - Trailing dimensions may be omitted and are selected in full.
 - If every dimension is indexed by an integer, the result is an element; see #element-access.
 
@@ -288,6 +296,34 @@ configured failure handler instead.
 
       auto rows = A(slice(1, 3), full_extent);
 
+<a id="native-selectors"></a>
+### Native mdspan selectors
+
+In addition to `slice`, NumCxx accepts the selector family supported by
+`submdspan`:
+
+- scalar integer indices, including integral-constant-like values;
+- `full_extent`;
+- `numcxx::extent_slice<Offset, Extent, Stride>{offset, count, stride}`;
+- `numcxx::range_slice<First, Last, Stride>{first, last, stride}` for the
+  half-open, forward, strided range `[first, last)`;
+- pair-like types with `std::tuple_size == 2`: `std::pair`,
+  `std::array<T, 2>`, `std::tuple<T, U>`, and other tuple-like types
+  providing the standard tuple protocol.
+
+`extent_slice` and `range_slice` are the native mdspan types re-exported in
+the `numcxx` namespace. Native selectors use strict forward semantics:
+negative range bounds, zero/negative strides, reversed ranges and
+out-of-bounds selections are rejected instead of being clamped. Native
+selectors compose with NumCxx views, including reversed views and indirect
+views, in the current view's logical coordinate system. NumCxx keeps only the
+forward selection as an `extent_slice` and stores reversal separately in the
+view metadata. Integral-constant-like values are accepted; an `extent_slice`
+preserves its static extent and stride types.
+
+NumCxx's scalar integer lookup still supports negative indices as a documented
+NumPy-style extension; native range selectors do not.
+
 <a id="indirect-view-def"></a>
 ### Fancy indexing
 
@@ -297,6 +333,8 @@ configured failure handler instead.
   - one or more index vectors select elements at the specified indices and retain those dimensions;
   - a `slice` selects a range and retains that dimension;
   - `full_extent` selects the whole dimension.
+- Native `submdspan` selectors, including `extent_slice`, `range_slice` and
+  two-element pair-like values, may also be mixed with index vectors.
 - Indices in an index vector are selected in the order given.
 - Multiple index vectors use outer indexing: every selected position on one axis
   is combined with every selected position on the other indexed axes.

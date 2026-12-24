@@ -1,6 +1,7 @@
 #include "numcxx.h"
 #include <gtest/gtest.h>
 
+#include <array>
 #include <stdexcept>
 #include <utility>
 
@@ -57,4 +58,20 @@ TEST(ErrorHandlingTest, IndirectIndexOutOfRangeThrows) {
 
   auto indirect = a[numcxx::uvec{0, 2}];
   EXPECT_THROW((void)indirect[numcxx::uvec{2}], std::out_of_range);
+}
+
+TEST(ErrorHandlingTest, InvalidNativeSelectorsThrow) {
+  using extent_selector = numcxx::extent_slice<numcxx::size_type, numcxx::size_type, numcxx::size_type>;
+  using range_selector = numcxx::range_slice<numcxx::size_type, numcxx::size_type, numcxx::size_type>;
+  numcxx::dvec a = {0, 1, 2, 3, 4};
+
+  EXPECT_THROW((void)a(extent_selector{0, 2, 0}), std::invalid_argument);
+  EXPECT_THROW((void)a(extent_selector{0, 4, 2}), std::invalid_argument);
+  EXPECT_THROW((void)a(range_selector{3, 2, 1}), std::invalid_argument);
+  EXPECT_THROW((void)a(range_selector{0, 3, 0}), std::invalid_argument);
+  EXPECT_THROW((void)a(range_selector{0, 6, 1}), std::invalid_argument);
+  EXPECT_THROW((void)a(std::array<int, 2>{0, 6}), std::invalid_argument);
+
+  auto reversed = a(numcxx::slice{{}, {}, -1});
+  EXPECT_THROW((void)reversed(extent_selector{0, 4, 2}), std::invalid_argument);
 }

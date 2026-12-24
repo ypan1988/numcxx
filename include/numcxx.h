@@ -124,6 +124,7 @@ using Kokkos::layout_left;
 using Kokkos::layout_right;
 using Kokkos::mdspan;
 using Kokkos::extent_slice;
+using Kokkos::range_slice;
 using Kokkos::submdspan;
 using Kokkos::Experimental::mdarray;
 #else
@@ -137,6 +138,7 @@ using std::layout_right;
 using std::mdarray;
 using std::mdspan;
 using std::extent_slice;
+using std::range_slice;
 using std::submdspan;
 #endif
 } // namespace detail
@@ -151,6 +153,8 @@ template <size_type... Extents> using extents      = detail::extents <size_type,
                                 using layout_left  = detail::layout_left ;
                                 using layout_right = detail::layout_right;
                                 using                detail::full_extent ;
+                                using detail::extent_slice;
+                                using detail::range_slice;
 #ifdef NUMCXX_DEFAULT_LAYOUT_LEFT
 using default_layout = layout_left;
 #else
@@ -268,15 +272,57 @@ concept boolean_expression =
      std::same_as<typename std::remove_cvref_t<Tp>::value_type, unsigned char>);
 
 // Type traits and concepts used to distinguish scalar indexing from slicing operations.
-// A slice specifier is scalar index, slice, full_extent, or integral pair range.
-template <class Tp>                         concept     scalar_index = std::integral<std::remove_cvref_t<Tp>>;
+// A slice specifier is a NumCxx slice, a scalar index, or any native selector accepted by submdspan.
+template <class Tp>
+concept integral_constant_like =
+    requires { Tp::value; } &&
+    std::is_integral_v<std::remove_cvref_t<decltype(Tp::value)>> &&
+    !std::same_as<std::remove_cvref_t<decltype(Tp::value)>, bool> &&
+    std::convertible_to<Tp, std::remove_cvref_t<decltype(Tp::value)>>;
 
-template <class Tp>                          struct is_integral_pair                  : std::false_type {};
-template <std::integral I, std::integral J>  struct is_integral_pair<std::pair<I, J>> : std::true_type  {};
-template <class Tp>                         concept    integral_pair = is_integral_pair<std::remove_cvref_t<Tp>>::value;
+template <class Tp>
+concept scalar_index = std::integral<std::remove_cvref_t<Tp>> ||
+                       integral_constant_like<std::remove_cvref_t<Tp>>;
 
-template <class Tp> concept slice_specifier = scalar_index<Tp> || std::same_as<std::remove_cvref_t<Tp>, slice> ||
-                                              std::same_as<std::remove_cvref_t<Tp>, detail::full_extent_t> || integral_pair<Tp>;
+template <class Tp> struct is_extent_slice_type : std::false_type {};
+template <class O, class E, class S> struct is_extent_slice_type<extent_slice<O, E, S>> : std::true_type {};
+template <class Tp> inline constexpr bool is_extent_slice_type_v = is_extent_slice_type<std::remove_cvref_t<Tp>>::value;
+
+template <class Tp> struct is_range_slice_type : std::false_type {};
+template <class F, class L, class S> struct is_range_slice_type<range_slice<F, L, S>> : std::true_type {};
+template <class Tp> inline constexpr bool is_range_slice_type_v = is_range_slice_type<std::remove_cvref_t<Tp>>::value;
+
+template <class Tp, class = void>
+struct is_pair_like_type : std::false_type {};
+template <class Tp>
+struct is_pair_like_type<Tp, std::void_t<decltype(std::tuple_size<Tp>::value)>>
+    : std::bool_constant<std::tuple_size<Tp>::value == 2> {};
+
+template <class Tp>
+concept pair_like = is_pair_like_type<std::remove_cvref_t<Tp>>::value &&
+                    requires(const std::remove_cvref_t<Tp>& value) {
+                      std::get<0>(value);
+                      std::get<1>(value);
+                    };
+
+namespace detail {
+template <class Tp> struct pair_like_types {
+  using type = std::pair<typename std::tuple_element<0, Tp>::type,
+                         typename std::tuple_element<1, Tp>::type>;
+};
+} // namespace detail
+
+template <class Tp>
+concept pair_like_with_indices =
+    pair_like<Tp> &&
+    scalar_index<typename detail::pair_like_types<std::remove_cvref_t<Tp>>::type::first_type> &&
+    scalar_index<typename detail::pair_like_types<std::remove_cvref_t<Tp>>::type::second_type>;
+
+template <class Tp>
+concept slice_specifier =
+    scalar_index<Tp> || std::same_as<std::remove_cvref_t<Tp>, slice> ||
+    std::same_as<std::remove_cvref_t<Tp>, detail::full_extent_t> ||
+    is_extent_slice_type_v<Tp> || is_range_slice_type_v<Tp> || pair_like_with_indices<Tp>;
 template <class Tp> concept index_array     = std::same_as<std::remove_cvref_t<Tp>, uvec>;
 
 template <class... Idxs> concept all_scalar_indices   = (scalar_index<Idxs>  && ...);
@@ -532,22 +578,6 @@ inline void check_slice_step(const slice& s) {
     NUMCXX_THROW(std::invalid_argument, "slice step must not be zero");
 }
 
-template <class I, class J>
-void check_pair_range(const std::pair<I, J>& range, size_type dim_len) {
-  if constexpr (std::signed_integral<I>)
-    if (range.first < 0)
-      NUMCXX_THROW(std::invalid_argument, "range start must be non-negative");
-  if constexpr (std::signed_integral<J>)
-    if (range.second < 0)
-      NUMCXX_THROW(std::invalid_argument, "range end must be non-negative");
-  const size_type first = static_cast<size_type>(range.first);
-  const size_type last = static_cast<size_type>(range.second);
-  if (first > last)
-    NUMCXX_THROW(std::invalid_argument, "range start must not exceed range end");
-  if (last > dim_len)
-    NUMCXX_THROW(std::invalid_argument, "range out of bounds");
-}
-
 inline void check_indirect_index(size_type index, size_type dim_len) {
   if (index >= dim_len) {
     const std::string message = "indirect_view index " + std::to_string(index) +
@@ -565,6 +595,115 @@ inline void check_indirect_index(size_type index, size_type dim_len) {
 
 [[nodiscard]] constexpr size_type reverse_index(size_type idx, size_type dim_len, bool reversed = false) noexcept {
   return reversed ? dim_len - 1 - idx : idx;
+}
+
+struct axis_selection {
+  size_type start = 0;
+  size_type step = 1;
+  size_type extent = 0;
+  bool reversed = false;
+};
+
+inline axis_selection make_axis_selection(const slice& s, size_type dim_len, bool src_reversed) {
+  check_slice_step(s);
+  const auto normalized = s.normalize(dim_len);
+  size_type start = normalized.offset;
+  if (src_reversed && normalized.extent != 0) {
+    const size_type steps = (normalized.extent - 1) / normalized.stride;
+    const size_type last = normalized.offset + steps * normalized.stride;
+    start = (dim_len - 1) - last;
+  }
+  const size_type extent = normalized.extent / normalized.stride +
+                           (normalized.extent % normalized.stride != 0);
+  return {start, normalized.stride, extent, normalized.reversed != src_reversed};
+}
+
+inline axis_selection make_axis_selection(::numcxx::detail::full_extent_t, size_type dim_len,
+                                          bool src_reversed) {
+  return {0, 1, dim_len, src_reversed};
+}
+
+template <class First, class Last, class Stride>
+axis_selection make_forward_range_selection(const First& first_value, const Last& last_value,
+                                            const Stride& stride_value, size_type dim_len,
+                                            bool src_reversed) {
+  const index_type first = static_cast<index_type>(first_value);
+  const index_type last = static_cast<index_type>(last_value);
+  const index_type stride = static_cast<index_type>(stride_value);
+  if (first < 0)
+    NUMCXX_THROW(std::invalid_argument, "range start must be non-negative");
+  if (last < 0)
+    NUMCXX_THROW(std::invalid_argument, "range end must be non-negative");
+  if (first > last)
+    NUMCXX_THROW(std::invalid_argument, "range start must not exceed range end");
+  if (stride <= 0)
+    NUMCXX_THROW(std::invalid_argument, "range stride must be positive");
+  if (static_cast<size_type>(last) > dim_len)
+    NUMCXX_THROW(std::invalid_argument, "range out of bounds");
+
+  const size_type first_index = static_cast<size_type>(first);
+  const size_type last_index = static_cast<size_type>(last);
+  const size_type step = static_cast<size_type>(stride);
+  const size_type span = last_index - first_index;
+  const size_type count = span == 0 ? 0 : 1 + (span - 1) / step;
+  size_type start = first_index;
+  if (src_reversed) {
+    if (count == 0) {
+      start = dim_len - first_index;
+    } else {
+      const size_type last_selected = first_index + (count - 1) * step;
+      start = (dim_len - 1) - last_selected;
+    }
+  }
+  return {start, step, count, src_reversed};
+}
+
+template <class First, class Last, class Stride>
+axis_selection make_axis_selection(const ::numcxx::range_slice<First, Last, Stride>& selection,
+                                   size_type dim_len, bool src_reversed) {
+  return make_forward_range_selection(selection.first, selection.last, selection.stride, dim_len,
+                                      src_reversed);
+}
+
+template <class Pair>
+  requires pair_like_with_indices<Pair>
+axis_selection make_axis_selection(const Pair& selection, size_type dim_len, bool src_reversed) {
+  auto [first, last] = selection;
+  return make_forward_range_selection(first, last, size_type{1}, dim_len, src_reversed);
+}
+
+template <class Offset, class Extent, class Stride>
+axis_selection make_axis_selection(const ::numcxx::extent_slice<Offset, Extent, Stride>& selection,
+                                   size_type dim_len, bool src_reversed) {
+  const index_type offset_value = static_cast<index_type>(selection.offset);
+  const index_type extent_value = static_cast<index_type>(selection.extent);
+  const index_type stride_value = static_cast<index_type>(selection.stride);
+  if (offset_value < 0)
+    NUMCXX_THROW(std::invalid_argument, "extent_slice offset must be non-negative");
+  if (extent_value < 0)
+    NUMCXX_THROW(std::invalid_argument, "extent_slice extent must be non-negative");
+  if (stride_value <= 0)
+    NUMCXX_THROW(std::invalid_argument, "extent_slice stride must be positive");
+
+  const size_type start_index = static_cast<size_type>(offset_value);
+  const size_type count = static_cast<size_type>(extent_value);
+  const size_type step = static_cast<size_type>(stride_value);
+  if (start_index > dim_len)
+    NUMCXX_THROW(std::invalid_argument, "extent_slice is out of bounds");
+  if (count != 0 &&
+      (start_index >= dim_len || count - 1 > (dim_len - 1 - start_index) / step))
+    NUMCXX_THROW(std::invalid_argument, "extent_slice is out of bounds");
+
+  size_type start = start_index;
+  if (src_reversed) {
+    if (count == 0) {
+      start = dim_len - start_index;
+    } else {
+      const size_type last_selected = start_index + (count - 1) * step;
+      start = (dim_len - 1) - last_selected;
+    }
+  }
+  return {start, step, count, src_reversed};
 }
 
 template <class MdSpan>
@@ -1041,7 +1180,7 @@ public:
   [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "ndarray::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))  ; }
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "ndarray::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))  ; }
 
-  // basic slicing using slice specifiers (i.e., slice, full_extent, std::pair, or scalar index).
+  // basic slicing using a NumCxx slice, a scalar index, or a native submdspan selector.
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
   [[nodiscard]] auto operator()(Args&&... args) const {
     return detail::indexing::make_gslice_view_padded<Extents::rank()>(to_mdspan(), std::forward<Args>(args)...);
@@ -1645,55 +1784,34 @@ inline size_type to_submdspan_arg(index_type idx, size_type dim_len, bool& is_in
   return normalize_index(idx, dim_len, src_reversed);
 }
 
-// Convert a slice to a submdspan extent_slice argument.
-inline auto to_submdspan_arg(const slice& s, size_type dim_len, bool& is_index, bool& reversed,
-                             bool src_reversed = false) {
-  check_slice_step(s);
+// Preserve the static extent and stride types carried by a native extent_slice.
+template <class Offset, class Extent, class Stride>
+auto to_submdspan_arg(const ::numcxx::extent_slice<Offset, Extent, Stride>& arg, size_type dim_len,
+                      bool& is_index, bool& reversed, bool src_reversed = false) {
   is_index = false;
-
-  // std::extent_slice only represents forward slices.
-  const auto ns = s.normalize(dim_len);
-  // The resulting dimension is reversed iff exactly one of the
-  // normalized slice or source dimension is reversed.
-  reversed = ns.reversed != src_reversed;
-  // extent_slice stores the number of selected elements, whereas
-  // normalized_slice::extent is the span from the first to the last element.
-  const size_type count = ns.extent == 0 ? 0 : 1 + (ns.extent - 1) / ns.stride;
-  size_type offset = ns.offset;
-  if (src_reversed && count != 0) {
-    // Reflect the last selected index into the underlying forward
-    // coordinate system. This becomes the offset of the equivalent
-    // forward std::extent_slice.
-    const size_type last = ns.offset + (count - 1) * ns.stride;
-    offset = (dim_len - 1) - last;
-  }
-  return ::numcxx::detail::extent_slice<size_type, size_type, size_type>{offset, count, ns.stride};
+  const axis_selection selection = make_axis_selection(arg, dim_len, src_reversed);
+  reversed = selection.reversed;
+  using selector_type = ::numcxx::extent_slice<Offset, Extent, Stride>;
+  return ::numcxx::detail::extent_slice<size_type, typename selector_type::extent_type,
+                                       typename selector_type::stride_type>{
+      selection.start, arg.extent, arg.stride};
 }
 
-// Forward std::full_extent for std::submdspan compatibility.
-inline auto to_submdspan_arg(::numcxx::detail::full_extent_t /*tag*/, size_type /*dim_len*/, bool& is_index,
-                             bool& reversed, bool src_reversed = false) {
-  is_index = false;
-  reversed = src_reversed;
-  return ::numcxx::detail::full_extent;
-}
-
-// Forward a std::pair range [first, second) for std::submdspan compatibility.
-// The range is interpreted in the logical coordinate system of the current view.
-template <typename I, typename J>
-  requires std::integral<I> && std::integral<J>
-auto to_submdspan_arg(const std::pair<I, J>& p, size_type dim_len, bool& is_index, bool& reversed,
+// Convert a native mdspan selector or a NumCxx slice to a forward submdspan slice.
+// Reversed selections are represented by a forward extent_slice plus NumCxx reverse metadata.
+template <class Arg>
+  requires (slice_specifier<Arg> && !scalar_index<Arg>)
+auto to_submdspan_arg(const Arg& arg, size_type dim_len, bool& is_index, bool& reversed,
                       bool src_reversed = false) {
-  check_pair_range(p, dim_len);
-
-  const size_type first = static_cast<size_type>(p.first);
-  const size_type second = static_cast<size_type>(p.second);
-
   is_index = false;
-  reversed = src_reversed;
-
-  return src_reversed ? std::pair<size_type, size_type>{dim_len - second, dim_len - first}
-                      : std::pair<size_type, size_type>{first, second};
+  const axis_selection selection = make_axis_selection(arg, dim_len, src_reversed);
+  reversed = selection.reversed;
+  if constexpr (std::same_as<std::remove_cvref_t<Arg>, ::numcxx::detail::full_extent_t>) {
+    return ::numcxx::detail::full_extent;
+  } else {
+    return ::numcxx::detail::extent_slice<size_type, size_type, size_type>{
+        selection.start, selection.extent, selection.step};
+  }
 }
 
 template <typename MdSpan, std::size_t N, typename... Args>
@@ -2249,39 +2367,6 @@ auto make_indirect_view_padded_with_reverse_dims(MdSpan&& src, const std::array<
       replacement_args);
 
   return make_indirect_view_from_base(std::move(base_view), std::move(mappings));
-}
-
-struct axis_selection {
-  size_type start = 0;
-  size_type step = 1;
-  size_type extent = 0;
-  bool reversed = false;
-};
-
-template <class Arg>
-axis_selection make_axis_selection(const Arg& arg, size_type dim_len, bool src_reversed) {
-  using argument_type = std::remove_cvref_t<Arg>;
-  if constexpr (std::same_as<argument_type, ::numcxx::detail::full_extent_t>) {
-    return {0, 1, dim_len, src_reversed};
-  } else if constexpr (integral_pair<argument_type>) {
-    check_pair_range(arg, dim_len);
-    const size_type first = static_cast<size_type>(arg.first);
-    const size_type last = static_cast<size_type>(arg.second);
-    return {src_reversed ? dim_len - last : first, 1, last - first, src_reversed};
-  } else {
-    static_assert(std::same_as<argument_type, slice>);
-    check_slice_step(arg);
-    const auto normalized = arg.normalize(dim_len);
-    size_type start = normalized.offset;
-    if (src_reversed && normalized.extent != 0) {
-      const size_type steps = (normalized.extent - 1) / normalized.stride;
-      const size_type last = normalized.offset + steps * normalized.stride;
-      start = (dim_len - 1) - last;
-    }
-    const size_type extent =
-        normalized.extent / normalized.stride + (normalized.extent % normalized.stride != 0);
-    return {start, normalized.stride, extent, normalized.reversed != src_reversed};
-  }
 }
 
 template <class View, class Tuple, std::size_t... Is>
