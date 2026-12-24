@@ -1391,7 +1391,8 @@ private:
           NUMCXX_THROW(std::invalid_argument, "expression shape does not match static extents");
       return storage;
     } else {
-      return mdarray_type(extents_type(static_cast<index_type>(expr.extent(Is))...));
+      return mdarray_type(extents_type(std::array<index_type, extents_type::rank()>{
+          static_cast<index_type>(expr.extent(Is))...}));
     }
   }
 
@@ -1716,13 +1717,7 @@ public:
     return desc_.reverse_dims();
   }
   [[nodiscard]] auto eval() const {
-    using result_type = ndarray<value_type, dextents<rank()>, default_layout>;
-    auto result = [&]<size_type... Is>(std::index_sequence<Is...>) {
-      return result_type(extent(Is)...);
-    }(std::make_index_sequence<rank()>{});
-    for (size_type i = 0; i < size(); ++i)
-      result.flat_unchecked(i) = flat_unchecked(i);
-    return result;
+    return ndarray<value_type, extents_type, default_layout>(*this);
   }
 
   [[nodiscard]] value_type sum() const { return detail::reduce_sum(*this); }
@@ -2156,13 +2151,7 @@ public:
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
   [[nodiscard]] auto eval() const {
-    using result_type = ndarray<value_type, dextents<rank()>, default_layout>;
-    auto result = [&]<size_type... Is>(std::index_sequence<Is...>) {
-      return result_type(extent(Is)...);
-    }(std::make_index_sequence<rank()>{});
-    for (size_type i = 0; i < size(); ++i)
-      result.flat_unchecked(i) = flat_unchecked(i);
-    return result;
+    return ndarray<value_type, extents_type, default_layout>(*this);
   }
 
   [[nodiscard]] value_type sum() const { return detail::reduce_sum(*this); }

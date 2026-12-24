@@ -155,6 +155,11 @@ or otherwise reallocating an operand invalidates a stored expression. Element
 writes that do not reallocate storage are observed when the expression is
 evaluated.
 
+View handles provide `.eval()` to materialize an owning copy as
+`ndarray<value_type, extents_type, default_layout>`. The result preserves the
+view's extents type, including static extents and mixed static/dynamic
+extents; its elements are stored independently in the default layout.
+
 <a id="reductions"></a>
 ## Reductions
 
