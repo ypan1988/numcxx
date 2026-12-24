@@ -198,7 +198,7 @@ Selection is divided into basic slicing, fancy indexing, and mask indexing.
 | Operation | Selectors | Direct syntax | Packaged syntax | Result |
 |---|---|---|---|---|
 | basic slicing | integer, `slice`, `full_extent`, native `submdspan` selectors | `A(...)` | `A[gslice(...)]` | `gslice_view` |
-| fancy indexing | basic slicing + `uvec` | `A(...)` | `A[indirect(...)]` | `indirect_view` |
+| fancy indexing | basic slicing + `uvec` | `A(...)` or `A[uvec]` | `A[indirect(...)]` | `indirect_view` |
 | mask indexing | boolean mask | - | `A[mask]` | `mask_view` |
 
 <br><br>
@@ -341,6 +341,9 @@ NumPy-style extension; native range selectors do not.
 - Missing trailing selectors default to `full_extent`. Indexing an indirect view
   again composes the selection relative to that view's logical coordinates.
 - The selection can be passed directly to `()`, or packaged in `indirect(...)` and passed to `[]`.
+- A single `uvec` can also be passed directly to `[]`, as in `view[uvec{...}]`.
+  This works for both `ndarray` and `gslice_view` and returns an `indirect_view`.
+  Mixed indexed selections use `()` directly or `indirect(...)` with `[]`.
 
 <br><br>
 

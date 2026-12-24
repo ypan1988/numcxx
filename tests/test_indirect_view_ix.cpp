@@ -6,9 +6,22 @@ using namespace numcxx;
 template <class View>
 concept HasToMdspan = requires(View& view) { view.to_mdspan(); };
 
+template <class Left, class Right>
+void expect_same_view_values(const Left& left, const Right& right) {
+  ASSERT_EQ(left.rank(), right.rank());
+  for (size_type axis = 0; axis < left.rank(); ++axis)
+    ASSERT_EQ(left.extent(axis), right.extent(axis));
+  ASSERT_EQ(left.size(), right.size());
+  for (size_type i = 0; i < left.size(); ++i)
+    EXPECT_EQ(left.flat_unchecked(i), right.flat_unchecked(i));
+}
+
 TEST(IndirectViewIxTest, BasicAxis1Selection) {
   imat a = {{1, 2, 3}, {4, 5, 6}};
   auto cols = a[indirect(full_extent, uvec{0, 2})];
+  auto direct = a(full_extent, uvec{0, 2});
+  static_assert(std::is_same_v<decltype(cols), decltype(direct)>);
+  expect_same_view_values(cols, direct);
   EXPECT_EQ(cols.rank(), 2);
   EXPECT_EQ(cols.extent(0), 2);
   EXPECT_EQ(cols.extent(1), 2);
@@ -16,6 +29,46 @@ TEST(IndirectViewIxTest, BasicAxis1Selection) {
   EXPECT_EQ(cols(0, 1), 3);
   EXPECT_EQ(cols(1, 0), 4);
   EXPECT_EQ(cols(1, 1), 6);
+}
+
+TEST(IndirectViewIxTest, GsliceViewUvecBracketProducesWritableIndirectView) {
+  imat a(4, 5);
+  for (size_type i = 0; i < 4; ++i)
+    for (size_type j = 0; j < 5; ++j)
+      a(i, j) = static_cast<index_type>(10 * i + j);
+
+  auto g = a(slice{1, 3}, full_extent);
+  auto via_call = g(uvec{1, 0});
+  auto via_bracket = g[uvec{1, 0}];
+  static_assert(std::is_same_v<decltype(via_bracket), indirect_view<index_type, dextents<2>, default_layout>>);
+  static_assert(std::is_same_v<decltype(via_bracket), decltype(via_call)>);
+  ASSERT_EQ(via_bracket.extent(0), 2);
+  ASSERT_EQ(via_bracket.extent(1), 5);
+  EXPECT_EQ(via_bracket(0, 0), 20);
+  EXPECT_EQ(via_bracket(0, 4), 24);
+  EXPECT_EQ(via_bracket(1, 0), 10);
+  EXPECT_EQ(via_bracket(1, 4), 14);
+
+  via_bracket(0, 1) = 200;
+  EXPECT_EQ(a(2, 1), 200);
+  EXPECT_EQ(g(1, 1), 200);
+
+  const auto& const_g = g;
+  auto via_const_bracket = const_g[uvec{0}];
+  static_assert(std::is_same_v<decltype(via_const_bracket),
+                               indirect_view<index_type, dextents<2>, default_layout>>);
+  EXPECT_EQ(via_const_bracket.extent(0), 1);
+  EXPECT_EQ(via_const_bracket(0, 0), 10);
+  via_const_bracket(0, 0) = 101;
+  EXPECT_EQ(a(1, 0), 101);
+
+  auto reversed = a(slice{{}, {}, -1}, full_extent);
+  auto picked = reversed[uvec{0, 2}];
+  ASSERT_EQ(picked.extent(0), 2);
+  ASSERT_EQ(picked.extent(1), 5);
+  EXPECT_EQ(picked(0, 0), a(3, 0));
+  EXPECT_EQ(picked(1, 0), a(1, 0));
+  EXPECT_EQ(picked(1, 4), a(1, 4));
 }
 
 TEST(IndirectViewIxTest, MultipleAxesUseOuterIndexing) {
@@ -184,9 +237,11 @@ TEST(IndirectViewIxTest, PaddingTailWithFullExtent) {
 
 TEST(IndirectViewIxTest, WriteThrough) {
   imat a = {{1, 2, 3}, {4, 5, 6}};
-  auto cols = a[indirect(full_extent, uvec{0, 2})];
+  auto cols = a(full_extent, uvec{0, 2});
+  auto packaged = a[indirect(full_extent, uvec{0, 2})];
+  static_assert(std::is_same_v<decltype(cols), decltype(packaged)>);
   cols(0, 0) = 100;
-  cols(1, 1) = 600;
+  packaged(1, 1) = 600;
   EXPECT_EQ(a(0, 0), 100);
   EXPECT_EQ(a(1, 2), 600);
 
@@ -213,7 +268,10 @@ TEST(IndirectViewIxTest, 3DMixedScalarDiscreteAndSlice) {
       for (size_type k = 0; k < 5; ++k)
         cube(i, j, k) = static_cast<int>(i * 100 + j * 10 + k);
 
-  auto sub = cube[indirect(1, uvec{0, 2}, slice(1, 4))];
+  auto sub = cube(1, uvec{0, 2}, slice(1, 4));
+  auto packaged = cube[indirect(1, uvec{0, 2}, slice(1, 4))];
+  static_assert(std::is_same_v<decltype(sub), decltype(packaged)>);
+  expect_same_view_values(sub, packaged);
   EXPECT_EQ(sub.rank(), 2);
   EXPECT_EQ(sub.extent(0), 2);
   EXPECT_EQ(sub.extent(1), 3);
@@ -248,6 +306,9 @@ TEST(IndirectViewIxTest, UvecContainers) {
 TEST(IndirectViewIxTest, ConstArrayAndViews) {
   const imat a = {{1, 2, 3}, {4, 5, 6}};
   auto cols = a[indirect(full_extent, uvec{1, 2})];
+  auto direct = a(full_extent, uvec{1, 2});
+  static_assert(std::is_same_v<decltype(cols), decltype(direct)>);
+  expect_same_view_values(cols, direct);
   EXPECT_EQ(cols(0, 0), 2);
   EXPECT_EQ(cols(1, 1), 6);
   static_assert(std::is_same_v<decltype(cols(0, 0)), const index_type&>);
@@ -291,56 +352,6 @@ TEST(IndirectViewIxTest, RowReversalBeforeColumnDiscrete) {
   }
 }
 
-TEST(IndirectViewIxTest, ParenAndBracketEquivalence) {
-  imat a = {{1, 2, 3}, {4, 5, 6}};
-
-  // 1. Direct parentheses (Overload C)
-  auto v1 = a(full_extent, uvec{0, 2});
-
-  // 2. Bracket indirect wrapper
-  auto v2 = a[indirect(full_extent, uvec{0, 2})];
-
-  // 3. Types must be identical
-  static_assert(std::is_same_v<decltype(v1), decltype(v2)>, "operator() and operator[] must return the same type");
-
-  // 4. Values must be identical
-  EXPECT_EQ(v1.extent(0), 2);
-  EXPECT_EQ(v1.extent(1), 2);
-  EXPECT_EQ(v1(0, 0), 1);
-  EXPECT_EQ(v1(0, 1), 3);
-  EXPECT_EQ(v1(1, 0), 4);
-  EXPECT_EQ(v1(1, 1), 6);
-
-  EXPECT_EQ(v2(0, 0), v1(0, 0));
-  EXPECT_EQ(v2(0, 1), v1(0, 1));
-  EXPECT_EQ(v2(1, 0), v1(1, 0));
-  EXPECT_EQ(v2(1, 1), v1(1, 1));
-}
-
-TEST(IndirectViewIxTest, ParenAndBracketEquivalenceMixedScalar) {
-  ndarray<int, dextents<3>> cube(2, 4, 5);
-  for (size_type i = 0; i < 2; ++i)
-    for (size_type j = 0; j < 4; ++j)
-      for (size_type k = 0; k < 5; ++k)
-        cube(i, j, k) = static_cast<int>(i * 100 + j * 10 + k);
-
-  // Scalar + discrete + slice mix
-  auto v1 = cube(1, uvec{0, 2}, slice(1, 4));
-  auto v2 = cube[indirect(1, uvec{0, 2}, slice(1, 4))];
-
-  static_assert(std::is_same_v<decltype(v1), decltype(v2)>);
-  EXPECT_EQ(v1.extent(0), 2);
-  EXPECT_EQ(v1.extent(1), 3);
-  EXPECT_EQ(v1(0, 0), 101);
-  EXPECT_EQ(v1(1, 2), 123);
-  EXPECT_EQ(v2(0, 0), v1(0, 0));
-  EXPECT_EQ(v2(1, 2), v1(1, 2));
-
-  // Write-through equivalence
-  v1(1, 2) = 999;
-  EXPECT_EQ(cube(1, 2, 3), 999);
-}
-
 TEST(IndirectViewIxTest, ParenAndBracketEquivalencePairSlice) {
   ndarray<int, dextents<3>> cube(2, 4, 5);
   for (size_type i = 0; i < 2; ++i)
@@ -358,31 +369,6 @@ TEST(IndirectViewIxTest, ParenAndBracketEquivalencePairSlice) {
   EXPECT_EQ(v1.extent(2), 5);
   EXPECT_EQ(v1(0, 0, 0), v2(0, 0, 0));
   EXPECT_EQ(v1(1, 1, 4), v2(1, 1, 4));
-}
-
-TEST(IndirectViewIxTest, ParenAndBracketEquivalenceWriteThrough) {
-  imat a = {{1, 2, 3}, {4, 5, 6}};
-
-  auto v1 = a(full_extent, uvec{0, 2});
-  v1(0, 0) = 100;
-  EXPECT_EQ(a(0, 0), 100);
-
-  auto v2 = a[indirect(full_extent, uvec{0, 2})];
-  v2(1, 1) = 600;
-  EXPECT_EQ(a(1, 2), 600);
-}
-
-TEST(IndirectViewIxTest, ParenAndBracketEquivalenceConst) {
-  const imat a = {{1, 2, 3}, {4, 5, 6}};
-
-  auto v1 = a(full_extent, uvec{0, 2});
-  auto v2 = a[indirect(full_extent, uvec{0, 2})];
-
-  static_assert(std::is_same_v<decltype(v1), decltype(v2)>);
-  static_assert(std::is_const_v<std::remove_reference_t<decltype(v1(0, 0))>>);
-
-  EXPECT_EQ(v1(0, 0), v2(0, 0));
-  EXPECT_EQ(v1(1, 1), v2(1, 1));
 }
 
 TEST(IndirectViewIxTest, StructuralConsistencyAndReversalState) {
@@ -457,4 +443,70 @@ TEST(IndirectViewIxTest, ChainedScalarIndexingIsBoundsChecked) {
   EXPECT_EQ(column(-1), 6);
   EXPECT_THROW((void)column(2), std::out_of_range);
   EXPECT_THROW((void)column(-3), std::out_of_range);
+}
+
+TEST(IndirectViewIxTest, IndirectViewSupportsUncheckedFlatEvaluation) {
+  ivec arr(6);
+  for (size_type i = 0; i < arr.size(); ++i)
+    arr[i] = static_cast<index_type>(i);
+
+  auto selected = arr[indirect(uvec{0, 2, 4})];
+  EXPECT_EQ(selected.flat_unchecked(1), 2);
+  selected = selected + 20;
+  EXPECT_EQ(arr[0], 20);
+  EXPECT_EQ(arr[2], 22);
+  EXPECT_EQ(arr[4], 24);
+  EXPECT_THROW((void)selected.flat(selected.size()), std::out_of_range);
+  selected *= 2;
+  EXPECT_EQ(arr[0], 40);
+  EXPECT_EQ(arr[2], 44);
+  EXPECT_EQ(arr[4], 48);
+}
+
+TEST(IndirectViewIxTest, RowSelection2D) {
+  imat a = {{0, 1}, {2, 3}, {4, 5}};
+  auto view = a[indirect(uvec{0, 2})];
+
+  static_assert(std::decay_t<decltype(view)>::rank() == 2);
+  EXPECT_EQ(view.extent(0), 2);
+  EXPECT_EQ(view.extent(1), 2);
+  EXPECT_EQ(view(0, 0), 0);
+  EXPECT_EQ(view(0, 1), 1);
+  EXPECT_EQ(view(1, 0), 4);
+  EXPECT_EQ(view(1, 1), 5);
+}
+
+TEST(IndirectViewIxTest, RowSelectionIsLayoutIndependent) {
+  ndarray<int, dextents<2>, layout_right> right(3, 2);
+  ndarray<int, dextents<2>, layout_left> left(3, 2);
+  for (size_type i = 0; i < 3; ++i)
+    for (size_type j = 0; j < 2; ++j) {
+      right(i, j) = static_cast<int>(2 * i + j);
+      left(i, j) = static_cast<int>(2 * i + j);
+    }
+
+  auto view_r = right[indirect(uvec{0, 2})];
+  auto view_l = left[indirect(uvec{0, 2})];
+  EXPECT_EQ(view_r(1, 1), view_l(1, 1));
+  EXPECT_EQ(view_r(1, 1), 5);
+}
+
+TEST(IndirectViewIxTest, IndexArrayAndReversedGsliceSource) {
+  imat a = {{0, 1}, {2, 3}, {4, 5}};
+  ndarray<size_type, dextents<1>> rows(2);
+  rows[0] = 0;
+  rows[1] = 2;
+  auto view = a[indirect(rows)];
+  static_assert(std::is_same_v<decltype(view), indirect_view<index_type, dextents<2>>>,
+                "view type");
+  static_assert(std::is_same_v<decltype(view(1, 1)), index_type&>, "element type");
+  index_type value = view(1, 1);
+  EXPECT_EQ(value, 5);
+
+  auto reversed = a(full_extent, slice({}, {}, -1));
+  auto selected = reversed[indirect(uvec{0, 2})];
+  EXPECT_EQ(selected(1, 0), 5);
+  EXPECT_EQ(selected(1, 1), 4);
+  selected(0, 0) = 10;
+  EXPECT_EQ(a(0, 1), 10);
 }

@@ -1645,6 +1645,8 @@ public:
   [[nodiscard]] auto operator[](const indirect<Args...> &selection) const { return detail::apply_indices(*this, selection.arguments()); }
   template <class... Args> requires indirect_view_arguments<Extents::rank(), Args...>
   [[nodiscard]] auto operator[](const indirect<Args...> &selection)       { return detail::apply_indices(*this, selection.arguments()); }
+  [[nodiscard]] auto operator[](const uvec& indices) const { return (*this)(indices); }
+  [[nodiscard]] auto operator[](const uvec& indices)       { return (*this)(indices); }
 
   // subset operations with boolean mask.
   template <boolean_expression BoolExpr>
