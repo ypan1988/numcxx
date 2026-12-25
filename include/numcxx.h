@@ -871,20 +871,31 @@ private:
 
   constexpr size_type calc_flat_offset(size_type i) const noexcept {
     size_type offset = base_offset_;
-    auto process_dim = [&](size_type r) {
-      const size_type dim_len = extent(r);
-      size_type idx = i % dim_len;
-      i /= dim_len;
+    auto add_axis_offset = [&](size_type r, size_type dim_len, size_type idx) {
       if (reverse_dims_[r])
         idx = dim_len - 1 - idx;
       offset += axis_offset(r, idx);
     };
     if constexpr (std::same_as<default_layout, layout_right>) {
-      for (size_type r = rank; r-- > 0;)
-        process_dim(r);
+      if constexpr (rank > 1) {
+        for (size_type r = rank - 1; r > 0; --r) {
+          const size_type dim_len = extent(r);
+          add_axis_offset(r, dim_len, i % dim_len);
+          i /= dim_len;
+        }
+      }
+      if constexpr (rank > 0)
+        add_axis_offset(0, extent(0), i); // The remaining quotient is the outermost coordinate.
     } else {
-      for (size_type r = 0; r < rank; ++r)
-        process_dim(r);
+      if constexpr (rank > 1) {
+        for (size_type r = 0; r + 1 < rank; ++r) {
+          const size_type dim_len = extent(r);
+          add_axis_offset(r, dim_len, i % dim_len);
+          i /= dim_len;
+        }
+      }
+      if constexpr (rank > 0)
+        add_axis_offset(rank - 1, extent(rank - 1), i); // The remaining quotient is the outermost coordinate.
     }
     return offset;
   }
