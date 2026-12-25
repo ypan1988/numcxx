@@ -213,3 +213,17 @@ TEST(ViewAssignmentTest, RepeatedIndirectDestinationFollowsLogicalOrder) {
   EXPECT_EQ(a(0), 7.0);
   EXPECT_EQ(a(1), 2.0);
 }
+
+TEST(ViewAssignmentTest, IndirectViewSelfAssignmentPreservesValues) {
+  numcxx::imat a = {{1, 2, 3}, {4, 5, 6}};
+  auto view = a(numcxx::full_extent, numcxx::uvec{2, 0});
+  auto& alias = view;
+
+  view = alias;
+
+  EXPECT_EQ(a(0, 0), 1);
+  EXPECT_EQ(a(0, 2), 3);
+  EXPECT_EQ(a(1, 0), 4);
+  EXPECT_EQ(a(1, 2), 6);
+  EXPECT_EQ(a(1, 1), 5);
+}

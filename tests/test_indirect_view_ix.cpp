@@ -1,5 +1,6 @@
 #include "numcxx.h"
 #include <gtest/gtest.h>
+#include <utility>
 
 using namespace numcxx;
 
@@ -496,4 +497,45 @@ TEST(IndirectViewIxTest, IndexArrayAndReversedGsliceSource) {
   EXPECT_EQ(selected(1, 1), 4);
   selected(0, 0) = 10;
   EXPECT_EQ(a(0, 1), 10);
+}
+
+TEST(IndirectViewIxTest, MoveSyntaxAssignmentWritesThroughInsteadOfRebinding) {
+  imat a = {{1, 2, 3}, {4, 5, 6}};
+  imat b = {{10, 20, 30}, {40, 50, 60}};
+  auto dst = a(full_extent, uvec{0, 2});
+  auto src = b(full_extent, uvec{0, 2});
+
+  dst = std::move(src);
+
+  EXPECT_EQ(a(0, 0), 10);
+  EXPECT_EQ(a(0, 2), 30);
+  EXPECT_EQ(a(1, 0), 40);
+  EXPECT_EQ(a(1, 2), 60);
+  EXPECT_EQ(a(0, 1), 2);
+  EXPECT_EQ(a(1, 1), 5);
+
+  dst(0, 0) = 99;
+  EXPECT_EQ(a(0, 0), 99);
+  EXPECT_EQ(b(0, 0), 10);
+  EXPECT_EQ(src(0, 0), 10);
+  EXPECT_EQ(src(0, 1), 30);
+}
+
+TEST(IndirectViewIxTest, EmptyViewReductionSemantics) {
+  ivec a = {1, 2, 3};
+  auto empty = a[uvec{}];
+  ASSERT_EQ(empty.size(), 0);
+
+  EXPECT_EQ(empty.sum(), 0);
+  EXPECT_EQ(empty.prod(), 1);
+  EXPECT_EQ(empty.min(), 0);
+  EXPECT_EQ(empty.max(), 0);
+  EXPECT_FALSE(empty.any());
+  EXPECT_TRUE(empty.all());
+
+  EXPECT_THROW((void)empty.mean(), std::runtime_error);
+  EXPECT_THROW((void)empty.var(), std::runtime_error);
+  EXPECT_THROW((void)empty.std(), std::runtime_error);
+  EXPECT_THROW((void)empty.argmin(), std::runtime_error);
+  EXPECT_THROW((void)empty.argmax(), std::runtime_error);
 }

@@ -119,3 +119,49 @@ TEST(IndirectDescriptorTest, ViewMappingsOutliveIntermediateViews) {
   EXPECT_EQ(a(0, 0), 333);
   EXPECT_EQ(view(0, 0), 333);
 }
+
+TEST(IndirectDescriptorTest, MappedAxisDoubleReverseAndReverseStride) {
+  ivec a = {0, 10, 20, 30, 40, 50, 60, 70};
+  auto picked = a(uvec{2, 4, 5}); // logical [20, 40, 50]
+
+  auto reversed_once = picked(slice{{}, {}, -1});
+  auto reversed_twice = reversed_once(slice{{}, {}, -1});
+  ASSERT_EQ(reversed_twice.size(), 3);
+  EXPECT_EQ(reversed_twice(0), 20);
+  EXPECT_EQ(reversed_twice(1), 40);
+  EXPECT_EQ(reversed_twice(2), 50);
+  expect_flat_matches_logical(reversed_twice);
+
+  auto reverse_stride = picked(slice{{}, {}, -2});
+  ASSERT_EQ(reverse_stride.size(), 2);
+  EXPECT_EQ(reverse_stride(0), 50);
+  EXPECT_EQ(reverse_stride(1), 20);
+  expect_flat_matches_logical(reverse_stride);
+}
+
+TEST(IndirectDescriptorTest, NestedSelectionsAcrossMultipleMappedAxes) {
+  imat m = {{0, 1, 2}, {10, 11, 12}, {20, 21, 22}};
+  auto rows = m(uvec{2, 0}, full_extent);
+  auto view = rows(full_extent, uvec{2, 1}); // logical [[22, 21], [2, 1]]
+  ASSERT_EQ(view.extent(0), 2);
+  ASSERT_EQ(view.extent(1), 2);
+  EXPECT_EQ(view(0, 0), 22);
+  EXPECT_EQ(view(0, 1), 21);
+  EXPECT_EQ(view(1, 0), 2);
+  EXPECT_EQ(view(1, 1), 1);
+  expect_flat_matches_logical(view);
+
+  auto reversed = view(full_extent, slice{{}, {}, -1}); // [[21, 22], [1, 2]]
+  EXPECT_EQ(reversed(0, 0), 21);
+  EXPECT_EQ(reversed(0, 1), 22);
+  EXPECT_EQ(reversed(1, 0), 1);
+  EXPECT_EQ(reversed(1, 1), 2);
+  expect_flat_matches_logical(reversed);
+
+  auto nested = view(uvec{1, 0}, full_extent); // [[2, 1], [22, 21]]
+  EXPECT_EQ(nested(0, 0), 2);
+  EXPECT_EQ(nested(0, 1), 1);
+  EXPECT_EQ(nested(1, 0), 22);
+  EXPECT_EQ(nested(1, 1), 21);
+  expect_flat_matches_logical(nested);
+}
