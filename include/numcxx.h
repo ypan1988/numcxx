@@ -2408,36 +2408,10 @@ auto make_indirect_view_from_indirect(View& source, Args&&... args) {
 
 // [numcxx.mask_view]
 
-namespace detail {
-// clang-format off
-template <class Tp> class mask_accessor {
-public:
-  using element_type     = Tp;
-  using reference        = element_type &;
-  using data_handle_type = element_type *;
-  using offset_policy    = mask_accessor;
-
-           mask_accessor() = default;
-  explicit mask_accessor(std::vector<size_type> idxs) : indices_(std::move(idxs)) {}
-
-  reference access(const data_handle_type p, const size_type i) const noexcept {
-    NUMCXX_ASSERT(i < indices_.size(), "mask_accessor::access: index out of bounds");
-    return p[indices_[i]];
-  }
-
-  data_handle_type offset(const data_handle_type p, const size_type i) const noexcept { return p + indices_[i]         ; }
-  friend bool operator==(const mask_accessor &a, const mask_accessor &b)   noexcept { return a.indices_ == b.indices_; }
-
-private:
-  std::vector<size_type> indices_;
-};
-// clang-format on
-} // namespace detail
 
 template <class ElementType> class mask_view {
 private:
-  using mdspan_type = detail::mdspan<ElementType, dextents<1>, default_layout,
-                                      detail::mask_accessor<ElementType>>;
+  using mdspan_type = detail::mdspan<ElementType, dextents<1>, default_layout>;
 
 public:
   // clang-format off
@@ -2481,17 +2455,17 @@ public:
   template <scalar_index Index>
   [[nodiscard]] reference operator()(Index i) const {
     desc_.check_indices(i);
-    return flat_unchecked(detail::indexing::normalize_index(static_cast<index_type>(i), size()));
+    return desc_.get_element(i);
   }
   template <scalar_index Index>
   [[nodiscard]] reference operator()(Index i) {
     desc_.check_indices(i);
-    return flat_unchecked(detail::indexing::normalize_index(static_cast<index_type>(i), size()));
+    return desc_.get_element(i);
   }
 
   // flattened element access in default_layout order.
-  [[nodiscard]] reference flat_unchecked( size_type i) const { return desc_.source().accessor().offset(desc_.source().data_handle(), i)[0]; }
-  [[nodiscard]]       reference flat_unchecked( size_type i)       { return desc_.source().accessor().offset(desc_.source().data_handle(), i)[0]; }
+  [[nodiscard]] reference flat_unchecked( size_type i) const { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]]       reference flat_unchecked( size_type i)       { return desc_.get_flat_unchecked(i); }
   [[nodiscard]] reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
@@ -2552,16 +2526,19 @@ public:
 
 private:
   template <typename MdSpan>
-  static mdspan_type make_span_from_offsets(const MdSpan& data_span, std::vector<size_type> offsets) {
-    auto base = data_span.data_handle();
-    extents_type ext(offsets.size());
-    auto acc = detail::mask_accessor<element_type>(std::move(offsets));
-    return mdspan_type(base, ext, acc);
+  static detail::indexing::mdspan_desc<mdspan_type>
+  make_desc(const MdSpan& data_span, std::vector<size_type> offsets) {
+    mdspan_type span(data_span.data_handle(), extents_type(offsets.size()));
+    detail::indexing::indirect_index_mappings mapping(1);
+    mapping[0] = std::move(offsets);
+    return detail::indexing::mdspan_desc<mdspan_type>(
+        std::move(span), std::array<bool, 1>{}, std::move(mapping), 0,
+        std::array<size_type, 1>{}, std::array<size_type, 1>{});
   }
 
   template <typename MdSpan>
   explicit mask_view(const MdSpan& data_span, std::vector<size_type> offsets)
-      : desc_(make_span_from_offsets(data_span, std::move(offsets))) {}
+      : desc_(make_desc(data_span, std::move(offsets))) {}
 
   template <template <class> class Op> auto apply_unary_op() const {
     return detail::make_unary_op<Op<value_type>>(*this);
