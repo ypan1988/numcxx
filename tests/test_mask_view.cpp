@@ -54,7 +54,8 @@ TEST(MaskViewExpressionTest, MaskViewSupportsUncheckedFlatEvaluation) {
   EXPECT_EQ(arr[5], 15);
   masked += 10;
   EXPECT_EQ(arr[3], 23);
-  EXPECT_EQ(arr[5], 25);}
+  EXPECT_EQ(arr[5], 25);
+}
 
 TEST(MaskViewConstructionTest, FromNdarrayRank2UsesLogicalFlatOrder) {
   using size_type = numcxx::size_type;
@@ -154,8 +155,7 @@ TEST(MaskViewConstructionTest, FromNdarrayBooleanArrayAndRank3) {
 
 namespace {
 template <class View>
-std::vector<typename View::value_type> logical_mask_values(const View& view,
-                                                           typename View::value_type threshold) {
+std::vector<typename View::value_type> logical_mask_values(const View& view, typename View::value_type threshold) {
   std::vector<typename View::value_type> result;
   for (numcxx::size_type i = 0; i < view.size(); ++i) {
     const auto coords = numcxx::unravel_index<numcxx::default_layout>(i, view.extents());
@@ -295,8 +295,8 @@ TEST(MaskViewConstructionTest, MaskViewCanBeMaskedAgainInLogicalOrder) {
 TEST(MaskViewConstructionTest, ReversedMaskRemainsMappedToOriginalOffsets) {
   numcxx::dvec a = {0, 1, 2, 3, 4};
   auto reversed = a(numcxx::slice{{}, {}, -1}); // [4, 3, 2, 1, 0]
-  auto selected = reversed[reversed >= 2];          // [4, 3, 2]
-  auto filtered = selected[selected < 4];           // [3, 2]
+  auto selected = reversed[reversed >= 2];      // [4, 3, 2]
+  auto filtered = selected[selected < 4];       // [3, 2]
   ASSERT_EQ(filtered.size(), 2);
   EXPECT_EQ(filtered(0), 3);
   EXPECT_EQ(filtered(1), 2);

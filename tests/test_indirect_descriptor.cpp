@@ -8,12 +8,10 @@
 using namespace numcxx;
 
 namespace {
-template <class View>
-void expect_flat_matches_logical(const View& view) {
+template <class View> void expect_flat_matches_logical(const View& view) {
   for (size_type i = 0; i < view.size(); ++i) {
     const auto coords = unravel_index<default_layout>(i, view.extents());
-    const auto value = std::apply(
-        [&view](auto... idx) { return view(static_cast<index_type>(idx)...); }, coords);
+    const auto value = std::apply([&view](auto... idx) { return view(static_cast<index_type>(idx)...); }, coords);
     EXPECT_EQ(view.flat_unchecked(i), value);
   }
 }

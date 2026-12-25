@@ -182,8 +182,8 @@ TEST(NdarrayNestedInitTest, NonCubic3DRespectsLogicalAxesAndPhysicalLayouts) {
 }
 
 TEST(NdarrayNestedInitTest, Rank4NestedInitialization) {
-  numcxx::ndarray<int, numcxx::dextents<4>, numcxx::layout_left> a =
-      {{{{1, 2}, {3, 4}, {5, 6}}}, {{{7, 8}, {9, 10}, {11, 12}}}};
+  numcxx::ndarray<int, numcxx::dextents<4>, numcxx::layout_left> a = {{{{1, 2}, {3, 4}, {5, 6}}},
+                                                                      {{{7, 8}, {9, 10}, {11, 12}}}};
 
   ASSERT_EQ(a.rank(), 4);
   EXPECT_EQ(a.extent(0), 2);

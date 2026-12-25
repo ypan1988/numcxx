@@ -2,9 +2,7 @@
 #include <gtest/gtest.h>
 
 TEST(ViewMaterializationTest, GsliceViewForwardStridedAndReversed) {
-  numcxx::dmat a = {{0, 1, 2, 3, 4},
-                    {10, 11, 12, 13, 14},
-                    {20, 21, 22, 23, 24}};
+  numcxx::dmat a = {{0, 1, 2, 3, 4}, {10, 11, 12, 13, 14}, {20, 21, 22, 23, 24}};
 
   auto forward = a(numcxx::full_extent, numcxx::slice{0, 5, 2});
   numcxx::dmat forward_copy(forward);

@@ -7,8 +7,7 @@ using namespace numcxx;
 template <class View>
 concept HasToMdspan = requires(View& view) { view.to_mdspan(); };
 
-template <class Left, class Right>
-void expect_same_view_values(const Left& left, const Right& right) {
+template <class Left, class Right> void expect_same_view_values(const Left& left, const Right& right) {
   ASSERT_EQ(left.rank(), right.rank());
   for (size_type axis = 0; axis < left.rank(); ++axis)
     ASSERT_EQ(left.extent(axis), right.extent(axis));
@@ -56,8 +55,7 @@ TEST(IndirectViewIxTest, GsliceViewUvecBracketProducesWritableIndirectView) {
 
   const auto& const_g = g;
   auto via_const_bracket = const_g[uvec{0}];
-  static_assert(std::is_same_v<decltype(via_const_bracket),
-                               indirect_view<index_type, dextents<2>, default_layout>>);
+  static_assert(std::is_same_v<decltype(via_const_bracket), indirect_view<index_type, dextents<2>, default_layout>>);
   EXPECT_EQ(via_const_bracket.extent(0), 1);
   EXPECT_EQ(via_const_bracket(0, 0), 10);
   via_const_bracket(0, 0) = 101;
@@ -485,8 +483,7 @@ TEST(IndirectViewIxTest, IndexArrayAndReversedGsliceSource) {
   rows[0] = 0;
   rows[1] = 2;
   auto view = a[indirect(rows)];
-  static_assert(std::is_same_v<decltype(view), indirect_view<index_type, dextents<2>, default_layout>>,
-                "view type");
+  static_assert(std::is_same_v<decltype(view), indirect_view<index_type, dextents<2>, default_layout>>, "view type");
   static_assert(std::is_same_v<decltype(view(1, 1)), index_type&>, "element type");
   index_type value = view(1, 1);
   EXPECT_EQ(value, 5);
