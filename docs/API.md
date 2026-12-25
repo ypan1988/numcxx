@@ -18,8 +18,6 @@ and why a const view can still modify its elements.
   [fancy indexing](#fancy-indexing), and [mask indexing](#mask-indexing).
 - For the supported numerical work, see [expressions](#expressions) and
   [reductions](#reductions).
-- Older drafts used `at()` and `ix(...)`; neither is a v0.1 API. See
-  [scope notes](#scope).
 
 <a id="overview"></a>
 ## Overview
@@ -296,8 +294,7 @@ For a reversed, strided, or fancy-indexed view, `flat()` follows that view's own
 logical shape and coordinates.
 
 `A[i]` is element access only for rank-1 objects. On higher-rank objects `[]` is
-used for packaged slicing syntax described in the next sections. There is no
-`at()` member in NumCxx 0.1.
+used for packaged slicing syntax described in the next sections.
 
 **See also:** [basic slicing](#slicing), [fancy indexing](#fancy-indexing),
 [mask indexing](#mask-indexing), [errors](#errors).
@@ -805,8 +802,5 @@ file I/O, or axis-based reductions.
 - `vec` is a general rank-1 array, not a separate column or row class.
 - Row-major is the default, unlike Armadillo's column-major default. The default
   is selectable at build time; see [memory layout](#layout).
-- Older drafts sometimes used `at()` or `ix(...)`. Neither is a v0.1 API.
-  Use [`flat(i)`](#element-access) for checked logical linear access and
-  [`indirect(...)`](#fancy-indexing) for packaged fancy indexing.
 - The supported `mdspan`/`submdspan` selector vocabulary is described in
   [basic slicing](#slicing) and [advanced selectors](#native-selectors).

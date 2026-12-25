@@ -15,4 +15,4 @@ jump to the array types, indexing, expressions, or reductions you need.
 
 !!! note "Version 0.1"
     NumCxx is under active development. The API reference describes the
-    v0.1 surface; older drafts mentioning `at()` or `ix(...)` predate it.
+    v0.1 surface.
