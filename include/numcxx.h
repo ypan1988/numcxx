@@ -2469,6 +2469,19 @@ public:
   [[nodiscard]] reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
+  // subset operations with boolean mask.
+  template <boolean_expression BoolExpr>
+  [[nodiscard]] mask_view<element_type> operator[](BoolExpr &&expr) const {
+    if (expr.size() != size())
+      NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    return mask_view<element_type>(backing_span(), resolve_mask_offsets(expr));
+  }
+  template <boolean_expression BoolExpr>
+  [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr) {
+    if (expr.size() != size())
+      NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    return mask_view<      element_type>(backing_span(), resolve_mask_offsets(expr));
+  }
 
   // unary operators:
   auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
@@ -2539,6 +2552,18 @@ private:
   template <typename MdSpan>
   explicit mask_view(const MdSpan& data_span, std::vector<size_type> offsets)
       : desc_(make_desc(data_span, std::move(offsets))) {}
+
+  [[nodiscard]] mdspan_type backing_span() const noexcept { return desc_.source(); }
+  [[nodiscard]] mdspan_type backing_span() noexcept { return desc_.source(); }
+
+  template <typename BoolExpr> std::vector<size_type> resolve_mask_offsets(const BoolExpr& expr) const {
+    std::vector<size_type> offsets;
+    offsets.reserve(expr.size());
+    for (size_type i = 0; i < expr.size(); ++i)
+      if (static_cast<bool>(expr.flat_unchecked(i)))
+        offsets.push_back(desc_.flat_offset(i));
+    return offsets;
+  }
 
   template <template <class> class Op> auto apply_unary_op() const {
     return detail::make_unary_op<Op<value_type>>(*this);

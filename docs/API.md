@@ -507,7 +507,9 @@ The mask must contain the same number of elements as the array; a mismatch
 throws `std::invalid_argument`. The result is always one-dimensional, with
 elements in logical flattened order (`default_layout`). Mask indexing supports
 rank-2 and higher arrays, explicit layouts, and reversed or strided source
-views. It is available on `ndarray`, `gslice_view`, and `indirect_view`.
+views. It is available on `ndarray`, `gslice_view`, `indirect_view`, and
+`mask_view`. Masking a `mask_view` further filters its current logical
+selection and still writes through to the original elements.
 
 A `mask_view` is non-owning. It supports element access, write-through
 assignment, expression operations, reductions, `.eval()`, and materialization

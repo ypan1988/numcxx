@@ -269,3 +269,42 @@ TEST(MaskViewConstructionTest, CheckedIndexAcceptsScalarIndicesOnly) {
   EXPECT_EQ(masked(1u), 4.0);
   EXPECT_EQ(masked(-1), 4.0);
 }
+
+TEST(MaskViewConstructionTest, MaskViewCanBeMaskedAgainInLogicalOrder) {
+  numcxx::dvec a = {0, 10, 20, 30, 40};
+  auto selected = a[a >= 10]; // [10, 20, 30, 40]
+  const auto& cselected = selected;
+  auto filtered = cselected[cselected < 40]; // [10, 20, 30]
+  static_assert(std::is_same_v<decltype(filtered), numcxx::mask_view<double>>);
+  static_assert(!std::is_const_v<typename decltype(filtered)::element_type>);
+  ASSERT_EQ(filtered.size(), 3);
+  EXPECT_EQ(filtered(0), 10);
+  EXPECT_EQ(filtered(1), 20);
+  EXPECT_EQ(filtered(2), 30);
+
+  filtered(1) = 200;
+  EXPECT_EQ(a(2), 200);
+  EXPECT_EQ(selected(1), 200);
+}
+
+TEST(MaskViewConstructionTest, ReversedMaskRemainsMappedToOriginalOffsets) {
+  numcxx::dvec a = {0, 1, 2, 3, 4};
+  auto reversed = a(numcxx::slice{{}, {}, -1}); // [4, 3, 2, 1, 0]
+  auto selected = reversed[reversed >= 2];          // [4, 3, 2]
+  auto filtered = selected[selected < 4];           // [3, 2]
+  ASSERT_EQ(filtered.size(), 2);
+  EXPECT_EQ(filtered(0), 3);
+  EXPECT_EQ(filtered(1), 2);
+
+  filtered(0) = 30;
+  EXPECT_EQ(a(3), 30);
+  EXPECT_EQ(reversed(1), 30);
+  EXPECT_EQ(selected(1), 30);
+}
+
+TEST(MaskViewConstructionTest, MaskViewRemaskSizeMismatchThrows) {
+  numcxx::dvec a = {1, 2, 3};
+  auto selected = a[a > 1]; // [2, 3]
+  numcxx::bvec wrong_size(1);
+  EXPECT_THROW((void)selected[wrong_size], std::invalid_argument);
+}
