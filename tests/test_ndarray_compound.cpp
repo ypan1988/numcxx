@@ -109,3 +109,42 @@ TEST(NdarrayExprCompoundAssign, RejectsMismatchedShapesBeforeWriting) {
     EXPECT_DOUBLE_EQ(A.data()[i], original[i]);
   }
 }
+
+TEST(NdarrayScalarCompoundAssign, RemainderAndBitwiseAssign) {
+  numcxx::ivec A = {10, 11, 12, 13, 14, 15};
+  A %= 5;
+  const int remainder_expected[] = {0, 1, 2, 3, 4, 0};
+  for (numcxx::size_type i = 0; i < A.size(); ++i)
+    EXPECT_EQ(A(i), remainder_expected[i]);
+
+  numcxx::ivec B = {1, 2, 3, 4, 5, 6};
+  B <<= 2;
+  const int shift_left_expected[] = {4, 8, 12, 16, 20, 24};
+  for (numcxx::size_type i = 0; i < B.size(); ++i)
+    EXPECT_EQ(B(i), shift_left_expected[i]);
+  B >>= 1;
+  const int shift_right_expected[] = {2, 4, 6, 8, 10, 12};
+  for (numcxx::size_type i = 0; i < B.size(); ++i)
+    EXPECT_EQ(B(i), shift_right_expected[i]);
+  B |= 1;
+  const int bit_or_expected[] = {3, 5, 7, 9, 11, 13};
+  for (numcxx::size_type i = 0; i < B.size(); ++i)
+    EXPECT_EQ(B(i), bit_or_expected[i]);
+  B &= 7;
+  const int bit_and_expected[] = {3, 5, 7, 1, 3, 5};
+  for (numcxx::size_type i = 0; i < B.size(); ++i)
+    EXPECT_EQ(B(i), bit_and_expected[i]);
+  B ^= 2;
+  const int bit_xor_expected[] = {1, 7, 5, 3, 1, 7};
+  for (numcxx::size_type i = 0; i < B.size(); ++i)
+    EXPECT_EQ(B(i), bit_xor_expected[i]);
+}
+
+TEST(NdarrayExprCompoundAssign, RemainderAssign) {
+  numcxx::ivec A = {10, 11, 12, 13, 14, 15};
+  numcxx::ivec B = {3, 4, 5, 6, 7, 8};
+  A %= B;
+  const int expected[] = {1, 3, 2, 1, 0, 7};
+  for (numcxx::size_type i = 0; i < A.size(); ++i)
+    EXPECT_EQ(A(i), expected[i]);
+}

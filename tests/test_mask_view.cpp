@@ -151,3 +151,54 @@ TEST(MaskViewConstructionTest, FromNdarrayBooleanArrayAndRank3) {
   EXPECT_EQ(tail(1), 6.0);
   EXPECT_EQ(tail(2), 7.0);
 }
+
+namespace {
+template <class View>
+std::vector<typename View::value_type> logical_mask_values(const View& view,
+                                                           typename View::value_type threshold) {
+  std::vector<typename View::value_type> result;
+  for (numcxx::size_type i = 0; i < view.size(); ++i) {
+    const auto coords = numcxx::unravel_index<numcxx::default_layout>(i, view.extents());
+    const auto value = view(coords[0], coords[1]);
+    if (value > threshold)
+      result.push_back(value);
+  }
+  return result;
+}
+} // namespace
+
+TEST(MaskViewConstructionTest, ReversedAndStridedViewMasksUseLogicalFlatOrder) {
+  numcxx::dmat a = {{0, 1, 2, 3, 4}, {10, 11, 12, 13, 14}, {20, 21, 22, 23, 24}};
+  auto reversed = a(numcxx::slice{{}, {}, -1}, numcxx::full_extent);
+  auto reversed_mask = reversed > 10.0;
+  auto reversed_selected = reversed[reversed_mask];
+  const auto expected_reversed = logical_mask_values(reversed, 10.0);
+  ASSERT_EQ(reversed_selected.size(), expected_reversed.size());
+  for (numcxx::size_type i = 0; i < reversed_selected.size(); ++i)
+    EXPECT_EQ(reversed_selected(i), expected_reversed[i]);
+
+  numcxx::dmat b = {{0, 1, 2, 3, 4}, {10, 11, 12, 13, 14}, {20, 21, 22, 23, 24}};
+  auto strided = b(numcxx::full_extent, numcxx::slice{0, 5, 2});
+  auto strided_mask = strided > 5.0;
+  auto strided_selected = strided[strided_mask];
+  const auto expected_strided = logical_mask_values(strided, 5.0);
+  ASSERT_EQ(strided_selected.size(), expected_strided.size());
+  for (numcxx::size_type i = 0; i < strided_selected.size(); ++i)
+    EXPECT_EQ(strided_selected(i), expected_strided[i]);
+}
+
+TEST(MaskViewConstructionTest, ExplicitLayoutLeftReversedStridedMaskUsesLogicalFlatOrder) {
+  using left_matrix = numcxx::ndarray<double, numcxx::dextents<2>, numcxx::layout_left>;
+  left_matrix a(3, 4);
+  for (numcxx::size_type i = 0; i < 3; ++i)
+    for (numcxx::size_type j = 0; j < 4; ++j)
+      a(i, j) = static_cast<double>(10 * i + j);
+
+  auto view = a(numcxx::slice{{}, {}, -1}, numcxx::slice{0, 4, 2});
+  auto mask = view > 10.0;
+  auto selected = view[mask];
+  const auto expected = logical_mask_values(view, 10.0);
+  ASSERT_EQ(selected.size(), expected.size());
+  for (numcxx::size_type i = 0; i < selected.size(); ++i)
+    EXPECT_EQ(selected(i), expected[i]);
+}

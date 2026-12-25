@@ -33,6 +33,7 @@ set(TEST_TARGETS
     test_indirect_view_ix
     test_native_selectors
     test_indirect_descriptor
+    test_view_materialization
 )
 
 foreach(TEST_TARGET IN LISTS TEST_TARGETS)
@@ -47,3 +48,17 @@ foreach(TEST_TARGET IN LISTS TEST_TARGETS)
     include(GoogleTest)
     gtest_discover_tests(${TEST_TARGET} DISCOVERY_TIMEOUT 30)
 endforeach()
+
+# Public input validation must not disappear when internal assertions are disabled.
+add_executable(test_error_handling_no_debug test_error_handling.cpp)
+target_compile_definitions(test_error_handling_no_debug PRIVATE NUMCXX_NO_DEBUG)
+target_link_libraries(test_error_handling_no_debug
+    PRIVATE
+        numcxx::numcxx
+        GTest::gtest_main
+)
+include(GoogleTest)
+gtest_discover_tests(test_error_handling_no_debug
+    DISCOVERY_TIMEOUT 30
+    TEST_PREFIX "NoDebug."
+)

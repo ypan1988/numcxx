@@ -135,8 +135,11 @@ TEST(ElementAccess, ConstNdarrayElementAccess) {
 
   const auto& a = tmp;
 
-  const int& r = a(1, 1);
+  static_assert(std::is_same_v<decltype(tmp(1, 1)), numcxx::imat::value_type&>);
+  static_assert(std::is_same_v<decltype(a(1, 1)), const numcxx::imat::value_type&>);
+  const numcxx::imat::value_type& r = a(1, 1);
   EXPECT_EQ(r, 4);
+  EXPECT_EQ(&r, &tmp(1, 1));
 }
 
 TEST(ElementAccess, CheckedLinearAccessUsesStandardizedOutOfRangeErrors) {
