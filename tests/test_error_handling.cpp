@@ -44,12 +44,13 @@ TEST(ErrorHandlingTest, InvalidPairRangesThrow) {
 
 TEST(ErrorHandlingTest, MaskSizeMismatchThrows) {
   numcxx::dvec a = {1, 2, 3, 4, 5};
-  auto wrong = a(numcxx::slice{0, 3}) > 2.0;
+  // The lazy expression references its source view, so keep that view alive.
+  auto wrong_source = a(numcxx::slice{0, 3});
+  auto wrong = wrong_source > 2.0;
   EXPECT_THROW((void)a[wrong], std::invalid_argument);
 
   auto view = a(numcxx::slice{0, 4});
-  auto wrong_for_view = a(numcxx::slice{0, 3}) > 2.0;
-  EXPECT_THROW((void)view[wrong_for_view], std::invalid_argument);
+  EXPECT_THROW((void)view[wrong], std::invalid_argument);
 }
 
 TEST(ErrorHandlingTest, IndirectIndexOutOfRangeThrows) {
