@@ -1215,11 +1215,11 @@ public:
   // operator[] is unchecked and does not support negative indices.
   // without multidimensional subscripting (C++23), it is available only for rank == 1.
 #if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202211L
-  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] const_reference operator[]  (Idxs&&... idxs) const { return elem_(static_cast<size_type>(idxs)...); }
-  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]]       reference operator[]  (Idxs&&... idxs)       { return elem_(static_cast<size_type>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] const_reference operator[]  (Idxs&&... idxs) const noexcept { return elem_(static_cast<size_type>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]]       reference operator[]  (Idxs&&... idxs)       noexcept { return elem_(static_cast<size_type>(idxs)...); }
 #else
-  [[nodiscard]] const_reference operator[]     (size_type i) const requires (rank() == 1)        { return elem_(i); }
-  [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1)        { return elem_(i); }
+  [[nodiscard]] const_reference operator[]     (size_type i) const noexcept requires (rank() == 1)        { return elem_(i); }
+  [[nodiscard]]       reference operator[]     (size_type i)       noexcept requires (rank() == 1)        { return elem_(i); }
 #endif
   // operator() checks bounds and supports negative indices.
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] const_reference operator()  (Idxs&&... idxs) const { detail::indexing::check_element_indices(extents(), idxs...); return element_at(idxs...); }
@@ -1227,7 +1227,7 @@ public:
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] const_reference flat_unchecked( size_type i) const {
+  [[nodiscard]] const_reference flat_unchecked( size_type i) const noexcept {
     if constexpr (is_flat_contiguous()) {
       return data()[i];
     } else {
@@ -1237,7 +1237,7 @@ public:
       }, indices);
     }
   }
-  [[nodiscard]]       reference flat_unchecked( size_type i) {
+  [[nodiscard]]       reference flat_unchecked( size_type i) noexcept {
     if constexpr (is_flat_contiguous()) {
       return data()[i];
     } else {
@@ -1284,10 +1284,10 @@ public:
   }
 
   // unary operators:
-  auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
-  auto operator-() const { return apply_unary_op<std::negate>          (); }
-  auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
-  auto operator!() const { return apply_unary_op<std::logical_not>     (); }
+  [[nodiscard]] auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
+  [[nodiscard]] auto operator-() const { return apply_unary_op<std::negate>          (); }
+  [[nodiscard]] auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
+  [[nodiscard]] auto operator!() const { return apply_unary_op<std::logical_not>     (); }
 
   // computed assignment:
   ndarray &operator=  (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a = b  ; }, x); }
@@ -1333,14 +1333,14 @@ public:
   [[nodiscard]] static constexpr bool is_always_unique     () noexcept { return true; }
   [[nodiscard]] static constexpr bool is_always_exhaustive () noexcept { return true; }
   [[nodiscard]] static constexpr bool is_always_strided    () noexcept { return true; }
-  [[nodiscard]]        constexpr bool is_unique            () const    { return true; }
-  [[nodiscard]]        constexpr bool is_exhaustive        () const    { return true; }
-  [[nodiscard]]        constexpr bool is_strided           () const    { return true; }
-  [[nodiscard]] constexpr  index_type stride(rank_type     r) const    { return elem_.stride(r); }
+  [[nodiscard]]        constexpr bool is_unique            () const noexcept { return true; }
+  [[nodiscard]]        constexpr bool is_exhaustive        () const noexcept { return true; }
+  [[nodiscard]]        constexpr bool is_strided           () const noexcept { return true; }
+  [[nodiscard]] constexpr  index_type stride(rank_type     r) const noexcept { return elem_.stride(r); }
 
   // mdspan interoperability
-         constexpr  const_mdspan_type                to_mdspan() const noexcept { return elem_.to_mdspan(); }
-         constexpr        mdspan_type                to_mdspan()       noexcept { return elem_.to_mdspan(); }
+  [[nodiscard]] constexpr  const_mdspan_type                to_mdspan() const noexcept { return elem_.to_mdspan(); }
+  [[nodiscard]] constexpr        mdspan_type                to_mdspan()       noexcept { return elem_.to_mdspan(); }
 
   // member functions:
   void swap(ndarray &v) noexcept { std::swap(elem_, v.elem_); }
@@ -1619,11 +1619,11 @@ public:
   // operator[] is unchecked and does not support negative indices.
   // without multidimensional subscripting (C++23), it is available only for rank == 1.
 #if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202211L
-  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator[]  (Idxs&&... idxs) const                               { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
-  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]]       reference operator[]  (Idxs&&... idxs)                                     { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator[]  (Idxs&&... idxs) const noexcept                             { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]]       reference operator[]  (Idxs&&... idxs)       noexcept                   { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
 #else
-  [[nodiscard]] reference operator[]     (size_type i) const requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
-  [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
+  [[nodiscard]] reference operator[]     (size_type i) const noexcept requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
+  [[nodiscard]]       reference operator[]     (size_type i)       noexcept requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
 #endif
   // operator() checks bounds and supports negative indices.
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator()  (Idxs&&... idxs) const { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
@@ -1631,8 +1631,8 @@ public:
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] reference flat_unchecked(   size_type i) const { return desc_.get_flat_unchecked(i); }
-  [[nodiscard]] reference flat_unchecked(   size_type i)           { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]] reference flat_unchecked(   size_type i) const noexcept { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]] reference flat_unchecked(   size_type i)           noexcept { return desc_.get_flat_unchecked(i); }
   [[nodiscard]] reference flat                   (index_type i) const { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]] reference flat                   (index_type i)           { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
@@ -1671,10 +1671,10 @@ public:
   }
 
   // unary operators:
-  auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
-  auto operator-() const { return apply_unary_op<std::negate>          (); }
-  auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
-  auto operator!() const { return apply_unary_op<std::logical_not>     (); }
+  [[nodiscard]] auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
+  [[nodiscard]] auto operator-() const { return apply_unary_op<std::negate>          (); }
+  [[nodiscard]] auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
+  [[nodiscard]] auto operator!() const { return apply_unary_op<std::logical_not>     (); }
 
   // computed assignment:
   gslice_view &operator=  (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a = b  ; }, x); }
@@ -1946,11 +1946,11 @@ public:
   // operator[] is unchecked and does not support negative indices.
   // without multidimensional subscripting (C++23), it is available only for rank == 1.
 #if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202211L
-  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator[]  (Idxs&&... idxs) const                               { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
-  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]]       reference operator[]  (Idxs&&... idxs)                                     { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator[]  (Idxs&&... idxs) const noexcept                             { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]]       reference operator[]  (Idxs&&... idxs)       noexcept                   { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
 #else
-  [[nodiscard]] reference operator[]     (size_type i) const requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
-  [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
+  [[nodiscard]] reference operator[]     (size_type i) const noexcept requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
+  [[nodiscard]]       reference operator[]     (size_type i)       noexcept requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
 #endif
   // operator() checks bounds and supports negative indices.
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator()  (Idxs&&... idxs) const { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
@@ -1958,8 +1958,8 @@ public:
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] reference flat_unchecked(   size_type i) const { return desc_.get_flat_unchecked(i); }
-  [[nodiscard]] reference flat_unchecked(   size_type i)           { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]] reference flat_unchecked(   size_type i) const noexcept { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]] reference flat_unchecked(   size_type i)           noexcept { return desc_.get_flat_unchecked(i); }
   [[nodiscard]] reference flat                   (index_type i) const { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]] reference flat                   (index_type i)           { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
@@ -1998,10 +1998,10 @@ public:
   }
 
   // unary operators:
-  auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
-  auto operator-() const { return apply_unary_op<std::negate>          (); }
-  auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
-  auto operator!() const { return apply_unary_op<std::logical_not>     (); }
+  [[nodiscard]] auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
+  [[nodiscard]] auto operator-() const { return apply_unary_op<std::negate>          (); }
+  [[nodiscard]] auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
+  [[nodiscard]] auto operator!() const { return apply_unary_op<std::logical_not>     (); }
 
   // computed assignment:
   indirect_view &operator=  (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a = b  ; }, x); }
@@ -2340,14 +2340,14 @@ public:
   mask_view &operator=(const mask_view &v) { return detail::assign_array_values(*this, v); }
 
   // element access: operator[] is unchecked; operator() is checked and supports negative indices.
-  [[nodiscard]] reference operator[](size_type i) const { return flat_unchecked(i); }
-  [[nodiscard]] reference operator[](size_type i)       { return flat_unchecked(i); }
+  [[nodiscard]] reference operator[](size_type i) const noexcept { return flat_unchecked(i); }
+  [[nodiscard]] reference operator[](size_type i)       noexcept { return flat_unchecked(i); }
   template <scalar_index Index> [[nodiscard]] reference operator()(Index i) const { desc_.check_indices(i); return desc_.get_element(i); }
   template <scalar_index Index> [[nodiscard]] reference operator()(Index i)       { desc_.check_indices(i); return desc_.get_element(i); }
 
   // flattened element access in default_layout order.
-  [[nodiscard]] reference flat_unchecked(   size_type i) const { return desc_.get_flat_unchecked(i); }
-  [[nodiscard]] reference flat_unchecked(   size_type i)           { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]] reference flat_unchecked(   size_type i) const noexcept { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]] reference flat_unchecked(   size_type i)           noexcept { return desc_.get_flat_unchecked(i); }
   [[nodiscard]] reference flat                   (index_type i) const { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]] reference flat                   (index_type i)           { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
@@ -2364,10 +2364,10 @@ public:
   }
 
   // unary operators:
-  auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
-  auto operator-() const { return apply_unary_op<std::negate>          (); }
-  auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
-  auto operator!() const { return apply_unary_op<std::logical_not>     (); }
+  [[nodiscard]] auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
+  [[nodiscard]] auto operator-() const { return apply_unary_op<std::negate>          (); }
+  [[nodiscard]] auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
+  [[nodiscard]] auto operator!() const { return apply_unary_op<std::logical_not>     (); }
 
   // computed assignment:
   mask_view &operator=  (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a = b  ; }, x); }
@@ -2513,10 +2513,10 @@ public:
   // - Support lazy indirect indexing of expressions.
 
   // clang-format off
-  auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
-  auto operator-() const { return apply_unary_op<std::negate>          (); }
-  auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
-  auto operator!() const { return apply_unary_op<std::logical_not>     (); }
+  [[nodiscard]] auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
+  [[nodiscard]] auto operator-() const { return apply_unary_op<std::negate>          (); }
+  [[nodiscard]] auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
+  [[nodiscard]] auto operator!() const { return apply_unary_op<std::logical_not>     (); }
   // clang-format on
 
   [[nodiscard]] auto eval() const { return ndarray_type(*this); }
@@ -2761,40 +2761,40 @@ template <class T, class U> using promoted_type_t = typename promoted_type<T, U>
 
 #define NUMCXX_MAKE_BINARY_OP(OP, FUNCTOR)                                     \
   template <value_expression E1, value_expression E2>                          \
-  inline auto operator OP(const E1 &x, const E2 &y) {                          \
+  [[nodiscard]] inline auto operator OP(const E1 &x, const E2 &y) {            \
     using value_type = detail::promoted_type_t<typename E1::value_type,        \
                                                typename E2::value_type>;       \
     return detail::make_expr_expr<FUNCTOR<value_type>>(x, y);                  \
   }                                                                            \
   template <value_expression E, class S>                                       \
     requires (!value_expression<S>)                                            \
-  inline auto operator OP(const E &x, const S &y) {                            \
+  [[nodiscard]] inline auto operator OP(const E &x, const S &y) {              \
     using value_type = detail::promoted_type_t<typename E::value_type, S>;     \
     return detail::make_expr_scalar<FUNCTOR<value_type>>(x, y);                \
   }                                                                            \
   template <class S, value_expression E>                                       \
     requires (!value_expression<S>)                                            \
-  inline auto operator OP(const S &x, const E &y) {                            \
+  [[nodiscard]] inline auto operator OP(const S &x, const E &y) {              \
     using value_type = detail::promoted_type_t<S, typename E::value_type>;     \
     return detail::make_scalar_expr<FUNCTOR<value_type>>(x, y);                \
   }
 
 #define NUMCXX_MAKE_BINARY_FN(FN, FUNCTOR)                                     \
   template <value_expression E1, value_expression E2>                          \
-  inline auto FN(const E1 &x, const E2 &y) {                                   \
+  [[nodiscard]] inline auto FN(const E1 &x, const E2 &y) {                     \
     using value_type = detail::promoted_type_t<typename E1::value_type,        \
                                                typename E2::value_type>;       \
     return detail::make_expr_expr<FUNCTOR<value_type>>(x, y);                  \
   }                                                                            \
   template <value_expression E, class S>                                       \
     requires (!value_expression<S>)                                            \
-  inline auto FN(const E &x, const S &y) {                                     \
+  [[nodiscard]] inline auto FN(const E &x, const S &y) {                       \
     using value_type = detail::promoted_type_t<typename E::value_type, S>;     \
     return detail::make_expr_scalar<FUNCTOR<value_type>>(x, y);                \
   }                                                                            \
   template <class S, value_expression E>                                       \
     requires (!value_expression<S>)                                            \
-  inline auto FN(const S &x, const E &y) {                                     \
+  [[nodiscard]] inline auto FN(const S &x, const E &y) {                       \
     using value_type = detail::promoted_type_t<S, typename E::value_type>;     \
     return detail::make_scalar_expr<FUNCTOR<value_type>>(x, y);                \
   }
