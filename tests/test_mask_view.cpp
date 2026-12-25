@@ -268,6 +268,11 @@ TEST(MaskViewConstructionTest, CheckedIndexAcceptsScalarIndicesOnly) {
   EXPECT_EQ(masked(1), 4.0);
   EXPECT_EQ(masked(1u), 4.0);
   EXPECT_EQ(masked(-1), 4.0);
+  EXPECT_EQ(masked(-2), 3.0);
+  EXPECT_EQ(masked.flat(-1), 4.0);
+  EXPECT_EQ(masked.flat(-2), 3.0);
+  EXPECT_THROW((void)masked(-3), std::out_of_range);
+  EXPECT_THROW((void)masked.flat(-3), std::out_of_range);
 }
 
 TEST(MaskViewConstructionTest, MaskViewCanBeMaskedAgainInLogicalOrder) {
@@ -307,4 +312,38 @@ TEST(MaskViewConstructionTest, MaskViewRemaskSizeMismatchThrows) {
   auto selected = a[a > 1]; // [2, 3]
   numcxx::bvec wrong_size(1);
   EXPECT_THROW((void)selected[wrong_size], std::invalid_argument);
+}
+
+TEST(MaskViewConstructionTest, EmptyMaskReductionSemantics) {
+  numcxx::dvec a = {1, 2, 3};
+  auto empty = a[a > 10.0];
+  ASSERT_EQ(empty.size(), 0);
+
+  EXPECT_EQ(empty.sum(), 0.0);
+  EXPECT_EQ(empty.prod(), 1.0);
+  EXPECT_EQ(empty.min(), 0.0);
+  EXPECT_EQ(empty.max(), 0.0);
+  EXPECT_FALSE(empty.any());
+  EXPECT_TRUE(empty.all());
+
+  EXPECT_THROW((void)empty.mean(), std::runtime_error);
+  EXPECT_THROW((void)empty.var(), std::runtime_error);
+  EXPECT_THROW((void)empty.std(), std::runtime_error);
+  EXPECT_THROW((void)empty.argmin(), std::runtime_error);
+  EXPECT_THROW((void)empty.argmax(), std::runtime_error);
+}
+
+TEST(MaskViewConstructionTest, ExplicitLayoutLeftIndirectViewMaskUsesLogicalOrder) {
+  using left_matrix = numcxx::ndarray<double, numcxx::dextents<2>, numcxx::layout_left>;
+  left_matrix a(3, 4);
+  for (numcxx::size_type i = 0; i < 3; ++i)
+    for (numcxx::size_type j = 0; j < 4; ++j)
+      a(i, j) = static_cast<double>(10 * i + j);
+
+  auto view = a(numcxx::full_extent, numcxx::uvec{3, 0});
+  auto selected = view[view > 10.0];
+  const auto expected = logical_mask_values(view, 10.0);
+  ASSERT_EQ(selected.size(), expected.size());
+  for (numcxx::size_type i = 0; i < selected.size(); ++i)
+    EXPECT_EQ(selected(i), expected[i]);
 }

@@ -227,3 +227,48 @@ TEST(ViewAssignmentTest, IndirectViewSelfAssignmentPreservesValues) {
   EXPECT_EQ(a(1, 2), 6);
   EXPECT_EQ(a(1, 1), 5);
 }
+
+TEST(ViewAssignmentTest, MaskViewMoveSyntaxAssignmentWritesThroughInsteadOfRebinding) {
+  numcxx::dvec x = {1, 2, 3, 4};
+  numcxx::dvec y = {10, 20, 30, 40};
+  auto dst = x[x > 2.0];  // values [3, 4]
+  auto src = y[y > 20.0]; // values [30, 40]
+
+  dst = std::move(src);
+
+  EXPECT_EQ(x(0), 1.0);
+  EXPECT_EQ(x(1), 2.0);
+  EXPECT_EQ(x(2), 30.0);
+  EXPECT_EQ(x(3), 40.0);
+  EXPECT_EQ(y(2), 30.0);
+  EXPECT_EQ(src(0), 30.0);
+
+  dst(0) = 99.0;
+  EXPECT_EQ(x(2), 99.0);
+  EXPECT_EQ(y(2), 30.0);
+}
+
+TEST(ViewAssignmentTest, MaskViewSelfAssignmentPreservesValues) {
+  numcxx::dvec v = {1, 2, 3, 4};
+  auto view = v[v > 2.0]; // values [3, 4]
+  auto& alias = view;
+
+  view = alias;
+
+  EXPECT_EQ(v(0), 1.0);
+  EXPECT_EQ(v(1), 2.0);
+  EXPECT_EQ(v(2), 3.0);
+  EXPECT_EQ(v(3), 4.0);
+}
+
+TEST(ViewAssignmentTest, OverlappingMaskAssignmentsReadOriginalSource) {
+  numcxx::dvec v = {1, 2, 3, 4, 5, 6};
+  auto dst = v[v <= 4.0]; // original positions [0, 1, 2, 3] -> [1, 2, 3, 4]
+  auto src = v[v > 2.0];  // original positions [2, 3, 4, 5] -> [3, 4, 5, 6]
+
+  dst = src;
+
+  const double expected[] = {3, 4, 5, 6, 5, 6};
+  for (numcxx::size_type i = 0; i < v.size(); ++i)
+    EXPECT_EQ(v(i), expected[i]);
+}
