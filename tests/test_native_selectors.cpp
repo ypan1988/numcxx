@@ -97,17 +97,14 @@ TEST(NativeSelectorsTest, NativeSelectorsComposeWithReversedViews) {
 
   auto e = reversed(extent_selector{1, 2, 2});
   ASSERT_EQ(e.extent(0), 2);
-  EXPECT_TRUE(e.reverse_dims()[0]);
   expect_values(e, {8, 6});
 
   auto r = reversed(range_selector{1, 4, 2});
   ASSERT_EQ(r.extent(0), 2);
-  EXPECT_TRUE(r.reverse_dims()[0]);
   expect_values(r, {8, 6});
 
   auto p = reversed(std::array<int, 2>{1, 4});
   ASSERT_EQ(p.extent(0), 3);
-  EXPECT_TRUE(p.reverse_dims()[0]);
   expect_values(p, {8, 7, 6});
 }
 

@@ -320,7 +320,6 @@ TEST(ElementAccess, ConstGsliceViewHandleUsesShallowConst) {
   static_assert(std::is_same_v<decltype(cv(0, 0)), double&>);
   static_assert(std::is_same_v<decltype(cv.flat(0)), double&>);
   static_assert(std::is_same_v<decltype(cv.flat_unchecked(0)), double&>);
-  static_assert(std::is_same_v<decltype(*cv.data_handle()), double&>);
 
   cv(0, 0) = 10.0;
   EXPECT_EQ(a(0, 0), 10.0);

@@ -167,3 +167,49 @@ TEST(ViewAssignmentTest, ShapeMismatchThrowsWithoutModifyingDestination) {
   EXPECT_EQ(x(2), 3.0);
   EXPECT_EQ(x(3), 4.0);
 }
+
+TEST(ViewAssignmentTest, DirectReversedViewAssignmentReadsOriginalSource) {
+  numcxx::dvec a = {1, 2, 3, 4};
+  auto dst = a[numcxx::uvec{1, 2}];
+  auto reversed = dst(numcxx::slice{{}, {}, -1});
+  dst = reversed;
+
+  const double expected[] = {1, 3, 2, 4};
+  for (numcxx::size_type i = 0; i < a.size(); ++i)
+    EXPECT_EQ(a(i), expected[i]);
+}
+
+TEST(ViewAssignmentTest, AliasedLazyExpressionIsSafeAfterExplicitEvaluation) {
+  numcxx::dvec a = {1, 2, 3, 4};
+  auto dst = a[numcxx::uvec{1, 2}];
+  auto reversed = dst(numcxx::slice{{}, {}, -1});
+
+  dst = (dst + 2.0 * reversed).eval();
+
+  const double expected[] = {1, 8, 7, 4};
+  for (numcxx::size_type i = 0; i < a.size(); ++i)
+    EXPECT_EQ(a(i), expected[i]);
+}
+
+TEST(ViewAssignmentTest, SameIndexAliasedExpressionIsSafeWithoutEvaluation) {
+  numcxx::dvec a = {1, 2, 3, 4};
+  auto view = a[numcxx::uvec{1, 2}];
+
+  view = 2.0 * view + 1.0;
+
+  const double expected[] = {1, 5, 7, 4};
+  for (numcxx::size_type i = 0; i < a.size(); ++i)
+    EXPECT_EQ(a(i), expected[i]);
+}
+
+TEST(ViewAssignmentTest, RepeatedIndirectDestinationFollowsLogicalOrder) {
+  numcxx::dvec a = {1, 2, 3};
+  auto view = a[numcxx::uvec{0, 0}];
+
+  view = 5.0;
+  EXPECT_EQ(a(0), 5.0);
+
+  view += 1.0;
+  EXPECT_EQ(a(0), 7.0);
+  EXPECT_EQ(a(1), 2.0);
+}

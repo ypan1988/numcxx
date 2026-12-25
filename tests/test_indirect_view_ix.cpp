@@ -205,9 +205,6 @@ TEST(IndirectViewIxTest, NegativeStepSliceBeforeDiscrete) {
   auto selected = reversed[indirect(full_extent, uvec{0, 1})]; // Columns 0, 1 of reversed view -> original columns 2, 1
   EXPECT_EQ(selected.extent(0), 2);
   EXPECT_EQ(selected.extent(1), 2);
-  EXPECT_FALSE(selected.has_reversed_dim());
-  EXPECT_FALSE(selected.reverse_dims()[0]);
-  EXPECT_FALSE(selected.reverse_dims()[1]);
   EXPECT_EQ(selected(0, 0), 3);
   EXPECT_EQ(selected(0, 1), 2);
   EXPECT_EQ(selected(1, 0), 6);
@@ -337,9 +334,6 @@ TEST(IndirectViewIxTest, RowReversalBeforeColumnDiscrete) {
   imat a = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}};
   auto reversed_rows = a(slice({}, {}, -1), full_extent); // row 0 is {7,8,9}, row 2 is {1,2,3}
   auto selected = reversed_rows[indirect(full_extent, uvec{0, 2})];
-  EXPECT_TRUE(selected.has_reversed_dim());
-  EXPECT_TRUE(selected.reverse_dims()[0]);
-  EXPECT_FALSE(selected.reverse_dims()[1]);
   EXPECT_EQ(selected(0, 0), 7);
   EXPECT_EQ(selected(0, 1), 9);
   EXPECT_EQ(selected(1, 0), 4);
@@ -379,18 +373,11 @@ TEST(IndirectViewIxTest, StructuralConsistencyAndReversalState) {
   static_assert(std::is_same_v<typename decltype(v)::element_type, index_type>);
   static_assert(std::is_same_v<typename decltype(v)::value_type, index_type>);
   static_assert(std::is_same_v<typename decltype(v)::extents_type, dextents<2>>);
-  static_assert(std::is_same_v<typename decltype(v)::layout_type, default_layout>);
   static_assert(decltype(v)::rank() == 2);
-  EXPECT_FALSE(v.has_reversed_dim());
-  EXPECT_FALSE(v.reverse_dims()[0]);
-  EXPECT_FALSE(v.reverse_dims()[1]);
 
   auto reversed_rows = a(slice({}, {}, -1), full_extent);
   auto v_rev = reversed_rows(full_extent, uvec{0, 2});
   static_assert(std::is_same_v<decltype(v_rev), indirect_view<index_type, dextents<2>, default_layout>>);
-  EXPECT_TRUE(v_rev.has_reversed_dim());
-  EXPECT_TRUE(v_rev.reverse_dims()[0]);
-  EXPECT_FALSE(v_rev.reverse_dims()[1]);
   EXPECT_EQ(v_rev(0, 0), 4);
   EXPECT_EQ(v_rev(0, 1), 6);
   EXPECT_EQ(v_rev(1, 0), 1);
@@ -497,7 +484,7 @@ TEST(IndirectViewIxTest, IndexArrayAndReversedGsliceSource) {
   rows[0] = 0;
   rows[1] = 2;
   auto view = a[indirect(rows)];
-  static_assert(std::is_same_v<decltype(view), indirect_view<index_type, dextents<2>>>,
+  static_assert(std::is_same_v<decltype(view), indirect_view<index_type, dextents<2>, default_layout>>,
                 "view type");
   static_assert(std::is_same_v<decltype(view(1, 1)), index_type&>, "element type");
   index_type value = view(1, 1);

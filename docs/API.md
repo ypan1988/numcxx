@@ -18,6 +18,8 @@ and why a const view can still modify its elements.
   [fancy indexing](#fancy-indexing), and [mask indexing](#mask-indexing).
 - For the supported numerical work, see [expressions](#expressions) and
   [reductions](#reductions).
+- For assignments that read and write overlapping elements, see
+  [aliasing and explicit evaluation](#aliasing).
 
 <a id="overview"></a>
 ## Overview
@@ -51,7 +53,7 @@ and why a const view can still modify its elements.
 | [reductions](#reductions) | `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `argmin`, `argmax`, `any`, `all` |
 | [memory layout](#layout) | row-major, column-major, and the default layout |
 | [lifetime and assignment](#lifetime) | view ownership rules and write-through assignment |
-| [low-level interop](#low-level) | mdspan handles, strides, and iterators |
+| [owning-array interop](#low-level) | `ndarray` data pointers, mdspan conversion, and iterators |
 | [errors](#errors) | exception behavior and configuration |
 
 <a id="quick-tour"></a>
@@ -209,7 +211,10 @@ expression operations. `gslice_view` and `indirect_view` also provide
 from it.
 
 Views are created only by array indexing and slicing. Their internal descriptors
-are not public constructor inputs. Views do not expose `to_mdspan()`.
+are not public constructor inputs. A view is a logical handle, not an `mdspan`:
+it deliberately exposes no backing mdspan, accessor, data handle, stride, or
+reversal metadata. Those concepts cannot describe a view that reverses axes or
+maps coordinates individually. Use element access, `flat()`, and `.eval()`.
 
 View handles use shallow const semantics, like `std::mdspan` and `std::span`: a
 `const` view object can still modify its referenced elements. Use a view whose
@@ -307,7 +312,7 @@ used for packaged slicing syntax described in the next sections.
 | `.rank()` / `.rank_dynamic()` | total rank / number of run-time extents |
 | `.extent(r)` / `.extents()` | size of axis `r` / the extents object |
 | `.size()` / `.empty()` | total number of elements / `size() == 0` |
-| `.stride(r)` | mdspan stride for axis `r` |
+| `.stride(r)` | physical mdspan stride for axis `r`; `ndarray` only |
 | `.data()` | pointer to physical storage; `ndarray` only |
 | `.to_mdspan()` | mdspan view of the owning array; `ndarray` only |
 
@@ -324,7 +329,10 @@ with mutable and const forms. Iteration follows physical storage order; for the
 default layout this is the same as `flat()` order. Non-default-layout arrays
 iterate in their physical order.
 
-**See also:** [low-level interop](#low-level), [layout](#layout).
+Shape queries work on all owning arrays and views. `data()`, `stride()`,
+`to_mdspan()`, and the iterators are owning-`ndarray` interfaces only.
+
+**See also:** [owning-array interop](#low-level), [layout](#layout).
 
 <a id="slicing"></a>
 ## Slicing and views
@@ -556,6 +564,44 @@ shape match and leaves the destination unchanged on mismatch.
 Compound assignments are available for scalar and expression operands:
 `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=`.
 
+<a id="aliasing"></a>
+### Aliasing and explicit evaluation
+
+An assignment reads its right-hand side while writing its left-hand side. It is
+safe without extra work when each logical position reads the same element it
+writes, for example `A = 2.0 * A + 1.0`, or when the right-hand side does not
+touch the destination at all.
+
+A lazy expression is dangerous when it reads the destination through a view
+that visits the same storage in a different order:
+
+```cpp
+dvec a = {1, 2, 3, 4};
+auto v = a[uvec{1, 2}];          // logical [a(1), a(2)] = [2, 3]
+auto rev = v(slice{{}, {}, -1}); // logical [a(2), a(1)] = [3, 2]
+
+v = (v + 2.0 * rev).eval();      // safe; a becomes {1, 8, 7, 4}
+```
+
+Without `.eval()`, the first write changes the value that the second position
+reads, producing the wrong result. Evaluation forces the lazy expression into
+an owning temporary before any destination element is written. An equivalent
+form is to store the expression in an owning `ndarray` first and then assign
+that array to the view.
+
+Direct assignment from an array or view object is different: the implementation
+buffers the source values before writing, so overlapping and reversed
+source/destination views are safe in that form. The explicit-evaluation rule is
+for a lazy **expression** whose operands alias the destination in a different
+coordinate order.
+
+An `indirect_view` may also refer to the same underlying element through several
+logical positions (a repeated index). Assignments process logical positions in
+order, so compound operations update such an element once per logical position
+and a plain assignment keeps the last write. If that is not the intended
+result, use unique destination indices or materialize the desired values
+explicitly.
+
 <a id="functions"></a>
 ### Element-wise functions
 
@@ -694,11 +740,13 @@ auto src = a(slice{0, 3});
 dst = src; // writes into a; dst still refers to its original slice
 ```
 
-View assignment writes through to the referenced elements. The source is read
-before writing, so overlapping source/destination views and reversed source
-views are safe. Assignment from a scalar fills the selected elements. Assignment
-from an expression or another view requires matching shapes and throws
-`std::invalid_argument` on mismatch without writing.
+View assignment writes through to the referenced elements. When the right-hand
+side is an array or view object, the source is buffered before writing, so
+overlapping source/destination views and reversed source mappings are safe.
+Assignment from a scalar fills the selected elements. Assignment from an
+expression or another view requires matching shapes and throws
+`std::invalid_argument` on mismatch without writing. For aliasing inside a lazy
+expression, see [aliasing and explicit evaluation](#aliasing).
 
 <a id="eval"></a>
 ### `.eval()`
@@ -753,19 +801,27 @@ the test suite.
 [array inspection](#inspection).
 
 <a id="low-level"></a>
-## Low-level interop
+## Owning-array interop
 
-- `ndarray` provides `data()`, `to_mdspan()`, `begin()`, `end()`,
-  `cbegin()`, `cend()`, and `stride(r)`.
+The mdspan-oriented interface belongs only to an owning `ndarray`:
+
+- `ndarray` provides `data()`, `to_mdspan()`, `begin()`, `end()`, `cbegin()`,
+  `cend()`, and `stride(r)`.
 - `begin()/end()` iterate contiguous physical storage. For a default-layout
   array this is the same order as `flat()`; for a non-default layout it is the
   physical order.
-- Views have no `data()` or `to_mdspan()`. They provide `data_handle()` and
-  `stride(r)` for inspection, but for reversed or indirect views these low-level
-  handles do not by themselves describe every logical element. Use `view(i, ...)`,
-  `flat()`, or `eval()` for portable access.
-- `full_extent`, `extent_slice`, and `range_slice` are available in namespace
-  `numcxx` for interoperability with the `submdspan` selector model.
+- `to_mdspan()` returns a view of the owning contiguous storage with its actual
+  `Extents` and `LayoutPolicy`.
+
+Views are logical handles and intentionally do not expose `mdspan_type`,
+`layout_type`, `data_handle()`, `stride()`, `accessor()`, `reverse_dims()`, or
+`has_reversed_dim()`. A reversed slice or an indirect view is not described by
+one base pointer and affine mdspan strides; pretending otherwise would be an
+incorrect low-level interface. The public view API is logical element access,
+`flat()`, shape queries, reductions, write-through assignment, and `.eval()`.
+
+`full_extent`, `extent_slice`, and `range_slice` are available in namespace
+`numcxx` for interoperability with the `submdspan` selector model.
 
 <a id="errors"></a>
 ## Errors and namespace

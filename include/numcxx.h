@@ -1627,6 +1627,9 @@ struct view_factory {
 
 // [numcxx.gslice_view]
 template <class ElementType, class Extents, class LayoutPolicy = default_layout> class gslice_view {
+private:
+  using mdspan_type = detail::mdspan<ElementType, Extents, LayoutPolicy>;
+
 public:
   // clang-format off
   // element
@@ -1639,24 +1642,9 @@ public:
   using    size_type = typename extents_type::size_type;
   using    rank_type = typename extents_type::rank_type;
 
-  // layout
-  using  layout_type = LayoutPolicy;
-  using mapping_type = typename layout_type::template mapping<extents_type>;
-
-  // mdspan
-  using const_mdspan_type = detail::mdspan<const element_type, extents_type, layout_type>;
-  using       mdspan_type = detail::mdspan<      element_type, extents_type, layout_type>;
-
-  // reference
-  using const_reference = typename const_mdspan_type::reference;
-  using       reference = typename       mdspan_type::reference;
-
-  // Constness of a view handle is shallow, like std::mdspan/std::span.
+  // A view handle has shallow const semantics, like std::span.
   // Use a view with const element_type for read-only access.
-
-  // data_handle
-  using const_data_handle_type = typename const_mdspan_type::data_handle_type;
-  using       data_handle_type = typename       mdspan_type::data_handle_type;
+  using reference = element_type&;
 
   static constexpr  rank_type  rank        (           )       noexcept { return extents_type::rank()          ; }
   static constexpr  rank_type  rank_dynamic(           )       noexcept { return extents_type::rank_dynamic()  ; }
@@ -1796,20 +1784,6 @@ public:
   [[nodiscard]] constexpr              size_type         size() const noexcept { return desc_.source().size(); }
   [[nodiscard]] constexpr                   bool        empty() const noexcept { return desc_.source().empty(); }
   [[nodiscard]] constexpr const     extents_type&     extents() const noexcept { return desc_.source().extents(); }
-  [[nodiscard]] constexpr const data_handle_type& data_handle() const noexcept { return desc_.source().data_handle(); }
-
-  [[nodiscard]] static constexpr bool is_always_unique     () noexcept { return mapping_type::is_always_unique()    ; }
-  [[nodiscard]] static constexpr bool is_always_exhaustive () noexcept { return mapping_type::is_always_exhaustive(); }
-  [[nodiscard]] static constexpr bool is_always_strided    () noexcept { return mapping_type::is_always_strided()   ; }
-  [[nodiscard]]        constexpr bool is_unique            () const    { return desc_.source().mapping().is_unique(); }
-  [[nodiscard]]        constexpr bool is_exhaustive        () const    { return desc_.source().mapping().is_exhaustive(); }
-  [[nodiscard]]        constexpr bool is_strided           () const    { return desc_.source().mapping().is_strided(); }
-  [[nodiscard]] constexpr  index_type stride(rank_type     r) const    { return desc_.source().stride(r); }
-  [[nodiscard]] constexpr bool has_reversed_dim() const noexcept { return desc_.has_reversed_dim(); }
-  [[nodiscard]] constexpr const std::array<bool, extents_type::rank()> &
-  reverse_dims() const noexcept {
-    return desc_.reverse_dims();
-  }
   [[nodiscard]] auto eval() const {
     return ndarray<value_type, extents_type, default_layout>(*this);
   }
@@ -2014,6 +1988,11 @@ auto make_gslice_view_padded_with_reverse_dims(MdSpan&& src, const std::array<bo
 // [numcxx.indirect_view]
 
 template <class ElementType, class Extents, class LayoutPolicy = default_layout> class indirect_view {
+private:
+  // Logical extents plus the source storage handle; physical addressing lives
+  // exclusively in mdspan_desc.
+  using mdspan_type = detail::mdspan<ElementType, Extents, LayoutPolicy>;
+
 public:
   // clang-format off
   // element
@@ -2026,28 +2005,9 @@ public:
   using size_type = typename extents_type::size_type;
   using rank_type = typename extents_type::rank_type;
 
-  // layout
-  using layout_type = LayoutPolicy;
-  using mapping_type = typename layout_type::template mapping<extents_type>;
-
-  // mdspan carries logical extents and the base data handle; physical mapping lives in mdspan_desc.
-  using mdspan_type = detail::mdspan<element_type, extents_type, layout_type>;
-  using const_mdspan_type = detail::mdspan<const value_type, extents_type, layout_type>;
-
-  // accessor
-  using accessor_type = typename mdspan_type::accessor_type;
-  using const_accessor_type = typename const_mdspan_type::accessor_type;
-
-  // reference
-  using reference = typename mdspan_type::reference;
-  using const_reference = typename const_mdspan_type::reference;
-
-  // Constness of a view handle is shallow, like std::mdspan/std::span.
+  // A view handle has shallow const semantics, like std::span.
   // Use a view with const element_type for read-only access.
-
-  // data_handle
-  using data_handle_type = typename mdspan_type::data_handle_type;
-  using const_data_handle_type = typename const_mdspan_type::data_handle_type;
+  using reference = element_type&;
 
   static constexpr rank_type rank() noexcept { return extents_type::rank(); }
   static constexpr rank_type rank_dynamic() noexcept { return extents_type::rank_dynamic(); }
@@ -2056,14 +2016,6 @@ public:
   constexpr size_type size() const noexcept { return desc_.source().size(); }
   constexpr bool empty() const noexcept { return desc_.source().empty(); }
   constexpr const extents_type& extents() const noexcept { return desc_.source().extents(); }
-  constexpr const data_handle_type& data_handle() const noexcept { return desc_.source().data_handle(); }
-  constexpr index_type stride(rank_type r) const noexcept { return desc_.source().stride(r); }
-  [[nodiscard]] const accessor_type& accessor() const noexcept { return desc_.source().accessor(); }
-
-  [[nodiscard]] constexpr bool has_reversed_dim() const noexcept { return desc_.has_reversed_dim(); }
-  [[nodiscard]] constexpr const std::array<bool, extents_type::rank()>& reverse_dims() const noexcept {
-    return desc_.reverse_dims();
-  }
 
   indirect_view() = delete;
   indirect_view(const indirect_view&) = default;
@@ -2300,8 +2252,8 @@ auto make_indirect_view_from_base(BaseView&& base_view,
     }
   }
 
-  using mdspan_type = typename view_type::mdspan_type;
-  mdspan_type span(base_view.data_handle(), extents_type(view_extents));
+  using mdspan_type = detail::mdspan<element_type, extents_type, default_layout>;
+  mdspan_type span(base_desc.source().data_handle(), extents_type(view_extents));
   return view_factory::make<view_type>(mdspan_desc<mdspan_type>(
       std::move(span), reverse_dims, std::move(mappings), 0, axis_offsets, strides));
 }
@@ -2365,7 +2317,7 @@ auto make_indirect_view_from_indirect_impl(View& source, const Tuple& args, std:
   ([&] {
     using argument_type = std::remove_cvref_t<std::tuple_element_t<Is, std::remove_cvref_t<Tuple>>>;
     const size_type dim_len = static_cast<size_type>(source.extent(Is));
-    const bool src_reversed = source.reverse_dims()[Is];
+    const bool src_reversed = source_desc.reverse_dims()[Is];
 
     if constexpr (scalar_index<argument_type>) {
       const index_type idx = static_cast<index_type>(std::get<Is>(args));
@@ -2405,8 +2357,8 @@ auto make_indirect_view_from_indirect_impl(View& source, const Tuple& args, std:
     }
   }(), ...);
 
-  using mdspan_type = typename view_type::mdspan_type;
-  mdspan_type span(source.data_handle(), extents_type(result_extents));
+  using mdspan_type = detail::mdspan<typename view_type::element_type, extents_type, default_layout>;
+  mdspan_type span(source_desc.source().data_handle(), extents_type(result_extents));
   return view_factory::make<view_type>(mdspan_desc<mdspan_type>(
       std::move(span), reverse_dims, std::move(mappings), base_offset, axis_offsets, strides));
 }
@@ -2451,6 +2403,10 @@ private:
 } // namespace detail
 
 template <class ElementType> class mask_view {
+private:
+  using mdspan_type = detail::mdspan<ElementType, dextents<1>, default_layout,
+                                      detail::mask_accessor<ElementType>>;
+
 public:
   // clang-format off
   // element
@@ -2463,25 +2419,9 @@ public:
   using    size_type = typename extents_type::size_type;
   using    rank_type = typename extents_type::rank_type;
 
-  // layout and accessor
-  using         layout_type = default_layout;
-  using const_accessor_type = detail::mask_accessor<const element_type>;
-  using       accessor_type = detail::mask_accessor<      element_type>;
-
-  // mdspan
-  using   const_mdspan_type = detail::mdspan<const element_type, extents_type, layout_type, const_accessor_type>;
-  using         mdspan_type = detail::mdspan<      element_type, extents_type, layout_type,       accessor_type>;
-
-  // reference
-  using const_reference = typename const_mdspan_type::reference;
-  using       reference = typename       mdspan_type::reference;
-
-  // Constness of a view handle is shallow, like std::mdspan/std::span.
+  // A view handle has shallow const semantics, like std::span.
   // Use a view with const element_type for read-only access.
-
-  // data_handle
-  using const_data_handle_type = typename const_mdspan_type::data_handle_type;
-  using       data_handle_type = typename       mdspan_type::data_handle_type;
+  using reference = element_type&;
 
   static constexpr  rank_type  rank        (           )       noexcept { return extents_type::rank()          ; }
   static constexpr  rank_type  rank_dynamic(           )       noexcept { return extents_type::rank_dynamic()  ; }
@@ -2559,7 +2499,6 @@ public:
   [[nodiscard]] constexpr              size_type         size() const noexcept { return desc_.source().size(); }
   [[nodiscard]] constexpr                   bool        empty() const noexcept { return desc_.source().empty(); }
   [[nodiscard]] constexpr const     extents_type&     extents() const noexcept { return desc_.source().extents(); }
-  [[nodiscard]] constexpr const data_handle_type& data_handle() const noexcept { return desc_.source().data_handle(); }
 
   // clang-format on
 

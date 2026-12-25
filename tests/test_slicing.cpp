@@ -32,18 +32,22 @@ static_assert(!slice_specifier<std::integral_constant<bool, true>>);
 static_assert(!elem_access_arguments<1, bool>);
 static_assert(!gslice_view_arguments<1, bool>);
 
+// Views expose logical indexing and shape, not the enhanced mdspan that backs them.
 template <class View>
-concept DirectlyConstructibleFromMdspan = requires(typename View::mdspan_type span,
-                                                   std::array<bool, View::rank()> reverse) {
-  View(std::move(span), reverse);
+concept ExposesMdspanFacade = requires {
+  typename View::mdspan_type;
+  typename View::const_mdspan_type;
+  typename View::layout_type;
+  typename View::data_handle_type;
 };
 
 template <class View>
-concept DirectlyConstructibleFromAccessor = requires(typename View::data_handle_type data,
-                                                     typename View::extents_type extents,
-                                                     typename View::accessor_type accessor,
-                                                     std::array<bool, View::rank()> reverse) {
-  View(std::move(data), std::move(extents), std::move(accessor), reverse);
+concept ExposesRawTraversal = requires(View& view) {
+  view.data_handle();
+  view.stride(0);
+  view.accessor();
+  view.reverse_dims();
+  view.has_reversed_dim();
 };
 
 // ----------------------------------------------------------------------------
@@ -55,16 +59,21 @@ protected:
   dmat a{{0, 1, 2, 3, 4}, {5, 6, 7, 8, 9}, {10, 11, 12, 13, 14}, {15, 16, 17, 18, 19}};
 };
 
-TEST(ViewConstructionTest, ViewsAreConstructedOnlyBySlicingFactories) {
+TEST(ViewConstructionTest, ViewsHideTheirMdspanRepresentation) {
   numcxx::dmat a = {{1.0, 2.0, 3.0}, {4.0, 5.0, 6.0}};
   auto sliced = a(numcxx::full_extent, numcxx::full_extent);
   auto indirect = a(numcxx::full_extent, numcxx::uvec{0, 2});
+  auto masked = a[a > 0.0];
 
-  static_assert(!DirectlyConstructibleFromMdspan<decltype(sliced)>);
-  static_assert(!DirectlyConstructibleFromMdspan<decltype(indirect)>);
-  static_assert(!DirectlyConstructibleFromAccessor<decltype(indirect)>);
+  static_assert(!ExposesMdspanFacade<decltype(sliced)>);
+  static_assert(!ExposesMdspanFacade<decltype(indirect)>);
+  static_assert(!ExposesMdspanFacade<decltype(masked)>);
+  static_assert(!ExposesRawTraversal<decltype(sliced)>);
+  static_assert(!ExposesRawTraversal<decltype(indirect)>);
+  static_assert(!ExposesRawTraversal<decltype(masked)>);
   EXPECT_EQ(sliced(1, 2), 6.0);
   EXPECT_EQ(indirect(0, 1), 3.0);
+  EXPECT_EQ(masked(0), 1.0);
 }
 
 // ----------------------------------------------------------------------------
