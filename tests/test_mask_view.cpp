@@ -253,3 +253,19 @@ TEST(MaskViewConstructionTest, ReversedIndirectViewMaskUsesLogicalOffsets) {
   selected(2) = 200.0;
   EXPECT_EQ(a(2, 0), 200.0);
 }
+
+TEST(MaskViewConstructionTest, CheckedIndexAcceptsScalarIndicesOnly) {
+  numcxx::dvec a = {1, 2, 3, 4};
+  auto masked = a[a > 2.0]; // [3, 4]
+
+  static_assert(std::is_invocable_v<decltype(masked)&, int>);
+  static_assert(std::is_invocable_v<const decltype(masked)&, unsigned>);
+  static_assert(!std::is_invocable_v<decltype(masked)&, bool>);
+  static_assert(!std::is_invocable_v<const decltype(masked)&, bool>);
+  static_assert(!std::is_invocable_v<decltype(masked)&, double>);
+  static_assert(!std::is_invocable_v<const decltype(masked)&, double>);
+
+  EXPECT_EQ(masked(1), 4.0);
+  EXPECT_EQ(masked(1u), 4.0);
+  EXPECT_EQ(masked(-1), 4.0);
+}

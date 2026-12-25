@@ -2478,8 +2478,16 @@ public:
   // element access: operator[] is unchecked; operator() is checked and supports negative indices.
   [[nodiscard]] reference     operator[]( size_type i) const {                         return flat_unchecked(i); }
   [[nodiscard]]       reference     operator[]( size_type i)       {                         return flat_unchecked(i); }
-  [[nodiscard]] reference     operator()(index_type i) const { desc_.check_indices(i); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
-  [[nodiscard]]       reference     operator()(index_type i)       { desc_.check_indices(i); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  template <scalar_index Index>
+  [[nodiscard]] reference operator()(Index i) const {
+    desc_.check_indices(i);
+    return flat_unchecked(detail::indexing::normalize_index(static_cast<index_type>(i), size()));
+  }
+  template <scalar_index Index>
+  [[nodiscard]] reference operator()(Index i) {
+    desc_.check_indices(i);
+    return flat_unchecked(detail::indexing::normalize_index(static_cast<index_type>(i), size()));
+  }
 
   // flattened element access in default_layout order.
   [[nodiscard]] reference flat_unchecked( size_type i) const { return desc_.source().accessor().offset(desc_.source().data_handle(), i)[0]; }
