@@ -232,8 +232,8 @@ using cx_dcube222 = cube_fixed<cx_double,  2, 2, 2>; using cx_dcube333 = cube_fi
 template <class ValExpr>                struct nc_is_val_expr                             : std::false_type {};
 template <class Tp, class Ex, class Lp> struct nc_is_val_expr<       ndarray<Tp, Ex, Lp>> : std::true_type  {};
 template <class Tp, class Ex, class Lp> struct nc_is_val_expr<   gslice_view<Tp, Ex, Lp>> : std::true_type  {};
-template <class Tp>                     struct nc_is_val_expr<     mask_view<Tp        >> : std::true_type  {};
 template <class Tp, class Ex, class Lp> struct nc_is_val_expr< indirect_view<Tp, Ex, Lp>> : std::true_type  {};
+template <class Tp>                     struct nc_is_val_expr<     mask_view<Tp        >> : std::true_type  {};
 template <class ValExpr>                struct nc_is_val_expr<   nc_val_expr<ValExpr   >> : std::true_type  {};
 template <class Op, class A0>           struct nc_is_val_expr<   nc_unary_op<Op, A0    >> : std::true_type  {};
 template <class Op, class A0, class A1> struct nc_is_val_expr<  nc_binary_op<Op, A0, A1>> : std::true_type  {};
@@ -242,8 +242,8 @@ template <class Op, class A0, class A1> struct nc_is_val_expr<  nc_binary_op<Op,
 template <class Tp>                     struct nc_has_extents                             : std::false_type {};
 template <class Tp, class Ex, class Lp> struct nc_has_extents<       ndarray<Tp, Ex, Lp>> : std::true_type  {};
 template <class Tp, class Ex, class Lp> struct nc_has_extents<   gslice_view<Tp, Ex, Lp>> : std::true_type  {};
-template <class Tp>                     struct nc_has_extents<     mask_view<Tp        >> : std::true_type  {};
 template <class Tp, class Ex, class Lp> struct nc_has_extents< indirect_view<Tp, Ex, Lp>> : std::true_type  {};
+template <class Tp>                     struct nc_has_extents<     mask_view<Tp        >> : std::true_type  {};
 template <class ValExpr>                struct nc_has_extents<   nc_val_expr<ValExpr   >> : nc_has_extents<std::remove_cvref_t<ValExpr>> {};
 template <class Op, class A0>           struct nc_has_extents<   nc_unary_op<Op, A0    >> : nc_has_extents<std::remove_cvref_t<A0>     > {};
 template <class Op, class A0, class A1> struct nc_has_extents<  nc_binary_op<Op, A0, A1>> : std::bool_constant<nc_has_extents<std::remove_cvref_t<A0>>::value  ||
@@ -256,8 +256,8 @@ template <class Tp> inline constexpr bool nc_has_extents_v = nc_has_extents<std:
 template <class Tp>                     struct nc_is_array_object                              : std::false_type {};
 template <class Tp, class Ex, class Lp> struct nc_is_array_object<       ndarray<Tp, Ex, Lp>> : std::true_type  {};
 template <class Tp, class Ex, class Lp> struct nc_is_array_object<   gslice_view<Tp, Ex, Lp>> : std::true_type  {};
-template <class Tp>                     struct nc_is_array_object<     mask_view<Tp        >> : std::true_type  {};
 template <class Tp, class Ex, class Lp> struct nc_is_array_object< indirect_view<Tp, Ex, Lp>> : std::true_type  {};
+template <class Tp>                     struct nc_is_array_object<     mask_view<Tp        >> : std::true_type  {};
 template <class Tp> inline constexpr bool nc_is_array_object_v = nc_is_array_object<std::remove_cvref_t<Tp>>::value;
 
 // Value expressions support element-wise evaluation and have extents.
@@ -1395,8 +1395,8 @@ public:
 private:
   template <class, class, class> friend class       ndarray;
   template <class, class, class> friend class    gslice_view;
-  template <class>               friend class     mask_view;
   template <class, class, class> friend class indirect_view;
+  template <class>               friend class     mask_view;
   template <class>               friend class   nc_val_expr;
   // clang-format on
 
@@ -1650,6 +1650,9 @@ public:
   static constexpr  rank_type  rank_dynamic(           )       noexcept { return extents_type::rank_dynamic()  ; }
   static constexpr  size_type static_extent(rank_type r)       noexcept { return extents_type::static_extent(r); }
          constexpr index_type        extent(rank_type r) const noexcept { return desc_.source().extent(r); }
+  [[nodiscard]] constexpr              size_type         size() const noexcept { return desc_.source().size(); }
+  [[nodiscard]] constexpr                   bool        empty() const noexcept { return desc_.source().empty(); }
+  [[nodiscard]] constexpr const     extents_type&     extents() const noexcept { return desc_.source().extents(); }
 
   //--------------------------------------------------------------------------------
   // [numcxx.gslice_view.cons], gslice_view constructors, destructor, and assignment
@@ -1780,10 +1783,6 @@ public:
   template <value_expression Expr> gslice_view &operator<<=(const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a <<= b; }, v); }
   template <value_expression Expr> gslice_view &operator>>=(const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a >>= b; }, v); }
 
-  // observers
-  [[nodiscard]] constexpr              size_type         size() const noexcept { return desc_.source().size(); }
-  [[nodiscard]] constexpr                   bool        empty() const noexcept { return desc_.source().empty(); }
-  [[nodiscard]] constexpr const     extents_type&     extents() const noexcept { return desc_.source().extents(); }
   [[nodiscard]] auto eval() const {
     return ndarray<value_type, extents_type, default_layout>(*this);
   }
@@ -1823,7 +1822,6 @@ private:
   }
 
   template <typename Op> gslice_view& apply_scalar_op(Op&& op, const value_type& x) {
-#pragma omp simd
     for (size_type i = 0; i < size(); ++i)
       op(flat_unchecked(i), x);
     return *this;
@@ -1831,7 +1829,6 @@ private:
 
   template <class Op, class Expr> gslice_view& apply_expr_op(Op&& op, const Expr& expr) {
     detail::check_shape_match(*this, expr);
-#pragma omp simd
     for (size_type i = 0; i < size(); ++i)
       op(flat_unchecked(i), expr.flat_unchecked(i));
     return *this;
@@ -1989,52 +1986,55 @@ auto make_gslice_view_padded_with_reverse_dims(MdSpan&& src, const std::array<bo
 
 template <class ElementType, class Extents, class LayoutPolicy = default_layout> class indirect_view {
 private:
-  // Logical extents plus the source storage handle; physical addressing lives
-  // exclusively in mdspan_desc.
   using mdspan_type = detail::mdspan<ElementType, Extents, LayoutPolicy>;
 
 public:
   // clang-format off
   // element
   using element_type = ElementType;
-  using value_type = std::remove_cv_t<element_type>;
+  using   value_type = std::remove_cv_t<element_type>;
 
   // extents
   using extents_type = Extents;
-  using index_type = typename extents_type::index_type;
-  using size_type = typename extents_type::size_type;
-  using rank_type = typename extents_type::rank_type;
+  using   index_type = typename extents_type::index_type;
+  using    size_type = typename extents_type::size_type;
+  using    rank_type = typename extents_type::rank_type;
 
   // A view handle has shallow const semantics, like std::span.
   // Use a view with const element_type for read-only access.
   using reference = element_type&;
 
-  static constexpr rank_type rank() noexcept { return extents_type::rank(); }
-  static constexpr rank_type rank_dynamic() noexcept { return extents_type::rank_dynamic(); }
-  static constexpr size_type static_extent(rank_type r) noexcept { return extents_type::static_extent(r); }
-  constexpr index_type extent(rank_type r) const noexcept { return desc_.source().extent(r); }
-  constexpr size_type size() const noexcept { return desc_.source().size(); }
-  constexpr bool empty() const noexcept { return desc_.source().empty(); }
-  constexpr const extents_type& extents() const noexcept { return desc_.source().extents(); }
+  static constexpr  rank_type  rank        (           )       noexcept { return extents_type::rank()          ; }
+  static constexpr  rank_type  rank_dynamic(           )       noexcept { return extents_type::rank_dynamic()  ; }
+  static constexpr  size_type static_extent(rank_type r)       noexcept { return extents_type::static_extent(r); }
+         constexpr index_type        extent(rank_type r) const noexcept { return desc_.source().extent(r); }
+  [[nodiscard]] constexpr              size_type         size() const noexcept { return desc_.source().size(); }
+  [[nodiscard]] constexpr                   bool        empty() const noexcept { return desc_.source().empty(); }
+  [[nodiscard]] constexpr const     extents_type&     extents() const noexcept { return desc_.source().extents(); }
 
+  //--------------------------------------------------------------------------------
+  // [numcxx.indirect_view.cons], indirect_view constructors, destructor, and assignment
+
+  // construct/destroy:
   indirect_view() = delete;
-  indirect_view(const indirect_view&) = default;
-  indirect_view(indirect_view&&) noexcept = default;
-  // assignment: assigns values into the current view, as for scalar/expression assignment
-  indirect_view& operator=(const indirect_view& v) { return detail::assign_array_values(*this, v); }
-
+  indirect_view(const indirect_view &) = default;
+  indirect_view(indirect_view &&) noexcept = default;
   ~indirect_view() = default;
+
+  // assignment: assigns values into the current view, as for scalar/expression assignment
+  indirect_view &operator=(const indirect_view &v) { return detail::assign_array_values(*this, v); }
 
   // N-dimensional element access.
   // operator[] is unchecked and does not support negative indices.
+  // without multidimensional subscripting (C++23), it is available only for rank == 1.
 #if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202211L
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
-  [[nodiscard]] reference operator[]  (Idxs&&... idxs) const { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  [[nodiscard]] reference operator[]  (Idxs&&... idxs) const                               { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
-  [[nodiscard]]       reference operator[]  (Idxs&&... idxs)       { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  [[nodiscard]]       reference operator[]  (Idxs&&... idxs)                                     { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
 #else
-  [[nodiscard]] reference operator[]     (size_type i) const requires (rank() == 1) { return flat_unchecked(i); }
-  [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1) { return flat_unchecked(i); }
+  [[nodiscard]] reference operator[]     (size_type i) const requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
+  [[nodiscard]]       reference operator[]     (size_type i)       requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
 #endif
   // operator() checks bounds and supports negative indices.
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
@@ -2042,51 +2042,100 @@ public:
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...>
   [[nodiscard]]       reference operator()  (Idxs&&... idxs)       { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
 
-  template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
-  [[nodiscard]] auto operator()(Args&&... args) const {
-    return detail::indexing::make_indirect_view_from_indirect<Extents::rank()>(*this, std::forward<Args>(args)...);
-  }
-  template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
-  [[nodiscard]] auto operator()(Args&&... args) {
-    return detail::indexing::make_indirect_view_from_indirect<Extents::rank()>(*this, std::forward<Args>(args)...);
-  }
-  template <class... Args> requires indirect_view_arguments<Extents::rank(), Args...>
-  [[nodiscard]] auto operator()(Args&&... args) const {
-    return detail::indexing::make_indirect_view_from_indirect<Extents::rank()>(*this, std::forward<Args>(args)...);
-  }
-  template <class... Args> requires indirect_view_arguments<Extents::rank(), Args...>
-  [[nodiscard]] auto operator()(Args&&... args) {
-    return detail::indexing::make_indirect_view_from_indirect<Extents::rank()>(*this, std::forward<Args>(args)...);
-  }
-
-  [[nodiscard]] auto operator[](const slice& selection) const { return (*this)(selection); }
-  [[nodiscard]] auto operator[](const slice& selection) { return (*this)(selection); }
-  [[nodiscard]] auto operator[](const uvec& indices) const { return (*this)(indices); }
-  [[nodiscard]] auto operator[](const uvec& indices) { return (*this)(indices); }
-  template <class... Args> requires gslice_view_arguments<rank(), Args...>
-  [[nodiscard]] auto operator[](const gslice<Args...>& selection) const {
-    return std::apply([this](const auto&... indices) { return (*this)(indices...); }, selection.arguments());
-  }
-  template <class... Args> requires gslice_view_arguments<rank(), Args...>
-  [[nodiscard]] auto operator[](const gslice<Args...>& selection) {
-    return std::apply([this](const auto&... indices) { return (*this)(indices...); }, selection.arguments());
-  }
-  template <class... Args> requires indirect_view_arguments<rank(), Args...>
-  [[nodiscard]] auto operator[](const indirect<Args...>& selection) const {
-    return std::apply([this](const auto&... indices) { return (*this)(indices...); }, selection.arguments());
-  }
-  template <class... Args> requires indirect_view_arguments<rank(), Args...>
-  [[nodiscard]] auto operator[](const indirect<Args...>& selection) {
-    return std::apply([this](const auto&... indices) { return (*this)(indices...); }, selection.arguments());
-  }
-
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] reference flat_unchecked(size_type i) const { return desc_.get_flat_unchecked(i); }
-  [[nodiscard]] reference flat_unchecked(size_type i)       { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]] reference flat_unchecked( size_type i) const { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]]       reference flat_unchecked( size_type i)       { return desc_.get_flat_unchecked(i); }
   // flat() checks bounds and supports negative indices.
-  [[nodiscard]] reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
-  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))               ; }
+  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))               ; }
+
+  // subset operations using N-dimensional slice specifiers.
+  template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
+  [[nodiscard]] auto operator()(Args&&... args) const {
+    return detail::indexing::make_indirect_view_from_indirect<Extents::rank()>(*this, std::forward<Args>(args)...);
+  }
+  template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
+  [[nodiscard]] auto operator()(Args&&... args) {
+    return detail::indexing::make_indirect_view_from_indirect<Extents::rank()>(*this, std::forward<Args>(args)...);
+  }
+
+  // subset operations using discrete (indirect) indexing via indirect arguments or direct operator().
+  template <class... Args> requires indirect_view_arguments<Extents::rank(), Args...>
+  [[nodiscard]] auto operator()(Args&&... args) const {
+    return detail::indexing::make_indirect_view_from_indirect<Extents::rank()>(*this, std::forward<Args>(args)...);
+  }
+  template <class... Args> requires indirect_view_arguments<Extents::rank(), Args...>
+  [[nodiscard]] auto operator()(Args&&... args) {
+    return detail::indexing::make_indirect_view_from_indirect<Extents::rank()>(*this, std::forward<Args>(args)...);
+  }
+
+  // subset operations with slice.
+  [[nodiscard]] auto operator[](const  slice          &selection) const { return                                  (*this)(selection); }
+  [[nodiscard]] auto operator[](const  slice          &selection)       { return                                  (*this)(selection); }
+
+  // subset operations with gslice (i.e., N-dimensional indices and slice specifiers).
+  template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
+  [[nodiscard]] auto operator[](const   gslice<Args...> &selection) const { return detail::apply_indices(*this, selection.arguments()); }
+  template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
+  [[nodiscard]] auto operator[](const   gslice<Args...> &selection)       { return detail::apply_indices(*this, selection.arguments()); }
+
+  // subset operations with indirect (multidimensional indirect view).
+  template <class... Args> requires indirect_view_arguments<Extents::rank(), Args...>
+  [[nodiscard]] auto operator[](const indirect<Args...> &selection) const { return detail::apply_indices(*this, selection.arguments()); }
+  template <class... Args> requires indirect_view_arguments<Extents::rank(), Args...>
+  [[nodiscard]] auto operator[](const indirect<Args...> &selection)       { return detail::apply_indices(*this, selection.arguments()); }
+  [[nodiscard]] auto operator[](const uvec& indices) const { return (*this)(indices); }
+  [[nodiscard]] auto operator[](const uvec& indices)       { return (*this)(indices); }
+
+  // subset operations with boolean mask.
+  template <boolean_expression BoolExpr>
+  [[nodiscard]] mask_view<element_type> operator[](BoolExpr &&expr) const {
+    if (expr.size() != size())
+    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    return mask_view<element_type>(backing_span(), resolve_mask_offsets(expr));
+  }
+  template <boolean_expression BoolExpr>
+  [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr)       {
+    if (expr.size() != size())
+    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    return mask_view<      element_type>(backing_span(), resolve_mask_offsets(expr));
+  }
+
+  // unary operators:
+  auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
+  auto operator-() const { return apply_unary_op<std::negate>          (); }
+  auto operator~() const { return apply_unary_op<detail::nc_bit_not>   (); }
+  auto operator!() const { return apply_unary_op<std::logical_not>     (); }
+
+  // computed assignment:
+  indirect_view &operator=  (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a = b  ; }, x); }
+  indirect_view &operator+= (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a += b ; }, x); }
+  indirect_view &operator-= (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a -= b ; }, x); }
+  indirect_view &operator*= (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a *= b ; }, x); }
+  indirect_view &operator/= (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a /= b ; }, x); }
+  indirect_view &operator%= (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a %= b ; }, x); }
+  indirect_view &operator&= (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a &= b ; }, x); }
+  indirect_view &operator|= (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a |= b ; }, x); }
+  indirect_view &operator^= (const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a ^= b ; }, x); }
+  indirect_view &operator<<=(const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a <<= b; }, x); }
+  indirect_view &operator>>=(const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a >>= b; }, x); }
+
+  template <value_expression Expr> indirect_view &operator=  (const Expr& v) {
+    if constexpr (nc_is_array_object_v<Expr>)
+      return detail::assign_array_values(*this, v);
+    return apply_expr_op([](value_type& a, value_type b) { a = b  ; }, v);
+  }
+  template <value_expression Expr> indirect_view &operator+= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a += b ; }, v); }
+  template <value_expression Expr> indirect_view &operator-= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a -= b ; }, v); }
+  template <value_expression Expr> indirect_view &operator*= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a *= b ; }, v); }
+  template <value_expression Expr> indirect_view &operator/= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a /= b ; }, v); }
+  template <value_expression Expr> indirect_view &operator%= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a %= b ; }, v); }
+  template <value_expression Expr> indirect_view &operator&= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a &= b ; }, v); }
+  template <value_expression Expr> indirect_view &operator|= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a |= b ; }, v); }
+  template <value_expression Expr> indirect_view &operator^= (const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a ^= b ; }, v); }
+  template <value_expression Expr> indirect_view &operator<<=(const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a <<= b; }, v); }
+  template <value_expression Expr> indirect_view &operator>>=(const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a >>= b; }, v); }
 
   [[nodiscard]] auto eval() const {
     return ndarray<value_type, extents_type, default_layout>(*this);
@@ -2104,59 +2153,42 @@ public:
   [[nodiscard]] bool any() const { return detail::reduce_any(*this); }
   [[nodiscard]] bool all() const { return detail::reduce_all(*this); }
 
-  auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
-  auto operator-() const { return apply_unary_op<std::negate>(); }
-  auto operator~() const { return apply_unary_op<detail::nc_bit_not>(); }
-  auto operator!() const { return apply_unary_op<std::logical_not>(); }
-
-  indirect_view& operator= (const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a  = b; }, x); }
-  indirect_view& operator+=(const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a += b; }, x); }
-  indirect_view& operator-=(const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a -= b; }, x); }
-  indirect_view& operator*=(const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a *= b; }, x); }
-  indirect_view& operator/=(const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a /= b; }, x); }
-  indirect_view& operator%=(const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a %= b; }, x); }
-  indirect_view& operator&=(const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a &= b; }, x); }
-  indirect_view& operator|=(const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a |= b; }, x); }
-  indirect_view& operator^=(const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a ^= b; }, x); }
-  indirect_view& operator<<=(const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a <<= b; }, x); }
-  indirect_view& operator>>=(const value_type& x) { return apply_scalar_op([](value_type& a, value_type b) { a >>= b; }, x); }
-
-  template <value_expression Expr> indirect_view& operator+=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a += b; }, e); }
-  template <value_expression Expr> indirect_view& operator-=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a -= b; }, e); }
-  template <value_expression Expr> indirect_view& operator*=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a *= b; }, e); }
-  template <value_expression Expr> indirect_view& operator/=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a /= b; }, e); }
-  template <value_expression Expr> indirect_view& operator%=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a %= b; }, e); }
-  template <value_expression Expr> indirect_view& operator&=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a &= b; }, e); }
-  template <value_expression Expr> indirect_view& operator|=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a |= b; }, e); }
-  template <value_expression Expr> indirect_view& operator^=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a ^= b; }, e); }
-  template <value_expression Expr> indirect_view& operator<<=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a <<= b; }, e); }
-  template <value_expression Expr> indirect_view& operator>>=(const Expr& e) { return apply_expr_op([](value_type& a, value_type b) { a >>= b; }, e); }
-  template <value_expression Expr> indirect_view& operator=(const Expr& expr) {
-    if constexpr (nc_is_array_object_v<Expr>)
-      return detail::assign_array_values(*this, expr);
-    return apply_expr_op([](value_type& a, value_type b) { a = b; }, expr);
-  }
-
   // clang-format on
 
 private:
   explicit indirect_view(detail::indexing::mdspan_desc<mdspan_type> desc) : desc_(std::move(desc)) {}
   friend struct detail::indexing::view_factory;
 
+  [[nodiscard]] mdspan_type backing_span() const noexcept { return desc_.source(); }
+  [[nodiscard]] mdspan_type backing_span() noexcept { return desc_.source(); }
+
+  template <typename BoolExpr> std::vector<size_type> resolve_mask_offsets(const BoolExpr& expr) const {
+    std::vector<size_type> offsets;
+    offsets.reserve(expr.size());
+    for (size_type i = 0; i < expr.size(); ++i)
+      if (static_cast<bool>(expr.flat_unchecked(i)))
+        offsets.push_back(desc_.flat_offset(i));
+    return offsets;
+  }
+
   template <template <class> class Op> auto apply_unary_op() const {
     return detail::make_unary_op<Op<value_type>>(*this);
   }
-  template <class Op> indirect_view& apply_scalar_op(Op op, value_type x) {
+
+  template <typename Op> indirect_view& apply_scalar_op(Op&& op, const value_type& x) {
     for (size_type i = 0; i < size(); ++i)
       op(flat_unchecked(i), x);
     return *this;
   }
-  template <class Op, class Expr> indirect_view& apply_expr_op(Op op, const Expr& expr) {
+
+  template <class Op, class Expr> indirect_view& apply_expr_op(Op&& op, const Expr& expr) {
     detail::check_shape_match(*this, expr);
     for (size_type i = 0; i < size(); ++i)
       op(flat_unchecked(i), expr.flat_unchecked(i));
     return *this;
   }
+
+private:
   template <class, class, class> friend class indirect_view;
   detail::indexing::mdspan_desc<mdspan_type> desc_;
 };
@@ -2427,6 +2459,9 @@ public:
   static constexpr  rank_type  rank_dynamic(           )       noexcept { return extents_type::rank_dynamic()  ; }
   static constexpr  size_type static_extent(rank_type r)       noexcept { return extents_type::static_extent(r); }
          constexpr index_type        extent(rank_type r) const noexcept { return desc_.source().extent(r); }
+  [[nodiscard]] constexpr              size_type         size() const noexcept { return desc_.source().size(); }
+  [[nodiscard]] constexpr                   bool        empty() const noexcept { return desc_.source().empty(); }
+  [[nodiscard]] constexpr const     extents_type&     extents() const noexcept { return desc_.source().extents(); }
 
   //--------------------------------------------------------------------------------
   // [numcxx.mask_view.cons], mask_view constructors, destructor, and assignment
@@ -2435,30 +2470,23 @@ public:
   mask_view() = delete;
   mask_view(const mask_view &) = default;
   mask_view(mask_view &&) noexcept = default;
-  mask_view &operator=(const mask_view &v) { return detail::assign_array_values(*this, v); }
   ~mask_view() = default;
 
+  // assignment: assigns values into the current view, as for scalar/expression assignment
+  mask_view &operator=(const mask_view &v) { return detail::assign_array_values(*this, v); }
+
+  // element access: operator[] is unchecked; operator() is checked and supports negative indices.
   [[nodiscard]] reference     operator[]( size_type i) const {                         return flat_unchecked(i); }
   [[nodiscard]]       reference     operator[]( size_type i)       {                         return flat_unchecked(i); }
   [[nodiscard]] reference     operator()(index_type i) const { desc_.check_indices(i); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]]       reference     operator()(index_type i)       { desc_.check_indices(i); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
+  // flattened element access in default_layout order.
   [[nodiscard]] reference flat_unchecked( size_type i) const { return desc_.source().accessor().offset(desc_.source().data_handle(), i)[0]; }
   [[nodiscard]]       reference flat_unchecked( size_type i)       { return desc_.source().accessor().offset(desc_.source().data_handle(), i)[0]; }
   [[nodiscard]] reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
   [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
-  [[nodiscard]] value_type sum() const { return detail::reduce_sum(*this); }
-  [[nodiscard]] value_type min() const { return detail::reduce_min(*this); }
-  [[nodiscard]] value_type max() const { return detail::reduce_max(*this); }
-  [[nodiscard]] value_type prod() const { return detail::reduce_prod(*this); }
-  [[nodiscard]] detail::reduction_mean_type_t<value_type> mean() const { return detail::reduce_mean(*this); }
-  [[nodiscard]] detail::reduction_real_type_t<value_type> var() const { return detail::reduce_var(*this); }
-  [[nodiscard]] detail::reduction_real_type_t<value_type> std() const { return detail::reduce_std(*this); }
-  [[nodiscard]] size_type argmin() const { return detail::reduce_argmin(*this); }
-  [[nodiscard]] size_type argmax() const { return detail::reduce_argmax(*this); }
-  [[nodiscard]] bool any() const { return detail::reduce_any(*this); }
-  [[nodiscard]] bool all() const { return detail::reduce_all(*this); }
 
   // unary operators:
   auto operator+() const { return apply_unary_op<detail::nc_unary_plus>(); }
@@ -2495,10 +2523,22 @@ public:
   template <value_expression Expr> mask_view &operator<<=(const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a <<= b; }, v); }
   template <value_expression Expr> mask_view &operator>>=(const Expr& v) { return apply_expr_op([](value_type& a, value_type b) { a >>= b; }, v); }
 
-  // observers
-  [[nodiscard]] constexpr              size_type         size() const noexcept { return desc_.source().size(); }
-  [[nodiscard]] constexpr                   bool        empty() const noexcept { return desc_.source().empty(); }
-  [[nodiscard]] constexpr const     extents_type&     extents() const noexcept { return desc_.source().extents(); }
+
+  [[nodiscard]] auto eval() const {
+    return ndarray<value_type, extents_type, default_layout>(*this);
+  }
+
+  [[nodiscard]] value_type sum() const { return detail::reduce_sum(*this); }
+  [[nodiscard]] value_type min() const { return detail::reduce_min(*this); }
+  [[nodiscard]] value_type max() const { return detail::reduce_max(*this); }
+  [[nodiscard]] value_type prod() const { return detail::reduce_prod(*this); }
+  [[nodiscard]] detail::reduction_mean_type_t<value_type> mean() const { return detail::reduce_mean(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> var() const { return detail::reduce_var(*this); }
+  [[nodiscard]] detail::reduction_real_type_t<value_type> std() const { return detail::reduce_std(*this); }
+  [[nodiscard]] size_type argmin() const { return detail::reduce_argmin(*this); }
+  [[nodiscard]] size_type argmax() const { return detail::reduce_argmax(*this); }
+  [[nodiscard]] bool any() const { return detail::reduce_any(*this); }
+  [[nodiscard]] bool all() const { return detail::reduce_all(*this); }
 
   // clang-format on
 
@@ -2534,6 +2574,7 @@ private:
 
   template <class, class, class> friend class ndarray;
   template <class, class, class> friend class gslice_view;
+  template <class, class, class> friend class indirect_view;
 
   detail::indexing::mdspan_desc<mdspan_type> desc_;
 };

@@ -205,10 +205,9 @@ using left_matrix = ndarray<double, dextents<2>, layout_left>;
 | `mask_view` | mask indexing `A[mask]` | non-owning one-dimensional selection of masked elements |
 
 All three are views over storage owned elsewhere. They support element access,
-`flat()/flat_unchecked()`, whole-array reductions, write-through assignment, and
-expression operations. `gslice_view` and `indirect_view` also provide
-[`.eval()`](#eval); any view can be materialized by constructing an `ndarray`
-from it.
+`flat()/flat_unchecked()`, whole-array reductions, write-through assignment,
+expression operations, and [`.eval()`](#eval). Any view can also be
+materialized by constructing an `ndarray` from it.
 
 Views are created only by array indexing and slicing. Their internal descriptors
 are not public constructor inputs. A view is a logical handle, not an `mdspan`:
@@ -475,7 +474,7 @@ auto direct_rows = A[uvec{3, 1}]; // trailing axes are full
 auto first_row = direct_rows[uvec{1}];
 ```
 
-  The result is an `indirect_view` for both `ndarray` and `gslice_view`.
+  The result is an `indirect_view` for `ndarray`, `gslice_view`, and `indirect_view`.
 - Fancy indexing composes with further slicing relative to the current view's
   logical coordinates:
 
@@ -508,11 +507,11 @@ The mask must contain the same number of elements as the array; a mismatch
 throws `std::invalid_argument`. The result is always one-dimensional, with
 elements in logical flattened order (`default_layout`). Mask indexing supports
 rank-2 and higher arrays, explicit layouts, and reversed or strided source
-views. It is available on `ndarray` and `gslice_view`.
+views. It is available on `ndarray`, `gslice_view`, and `indirect_view`.
 
 A `mask_view` is non-owning. It supports element access, write-through
-assignment, expression operations, reductions, and materialization into an
-owning array:
+assignment, expression operations, reductions, `.eval()`, and materialization
+into an owning array:
 
 ```cpp
 dvec values = {1, 2, 3, 4};
@@ -751,7 +750,7 @@ expression, see [aliasing and explicit evaluation](#aliasing).
 <a id="eval"></a>
 ### `.eval()`
 
-Member function of `gslice_view`, `indirect_view`, and lazy value expressions.
+Member function of `gslice_view`, `indirect_view`, `mask_view`, and lazy value expressions.
 
 Materialize the view or expression as an owning array:
 
@@ -762,11 +761,13 @@ dmat copy(view);              // owning copy by ndarray construction
 auto also_copy = view.eval(); // owning copy
 ```
 
-For `gslice_view` and `indirect_view`, the result of `.eval()` is
+The result of `.eval()` on any view is
 `ndarray<value_type, extents_type, default_layout>`. It preserves the view's
 extents type, including static extents and mixed static/dynamic extents. The
-result owns independent storage. A `mask_view` is materialized by constructing
-an `ndarray` from it, as shown in [mask indexing](#mask-indexing).
+result owns independent storage. A `mask_view` has `extents_type = dextents<1>`,
+so its owning result is a dynamic one-dimensional array; it can also be
+materialized by constructing an `ndarray` from it, as shown in
+[mask indexing](#mask-indexing).
 
 **See also:** [`ndarray`](#ndarray), [lifetime and assignment](#assignment).
 

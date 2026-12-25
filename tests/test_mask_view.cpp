@@ -202,3 +202,54 @@ TEST(MaskViewConstructionTest, ExplicitLayoutLeftReversedStridedMaskUsesLogicalF
   for (numcxx::size_type i = 0; i < selected.size(); ++i)
     EXPECT_EQ(selected(i), expected[i]);
 }
+
+TEST(MaskViewConstructionTest, IndirectViewSupportsMaskInLogicalOrderAndWritesThrough) {
+  numcxx::dmat a = {{0, 1, 2, 3}, {10, 11, 12, 13}};
+  auto view = a(numcxx::full_extent, numcxx::uvec{3, 1}); // logical [[3,1],[13,11]]
+
+  auto selected = view[view > 2.0];
+  static_assert(std::is_same_v<decltype(selected), numcxx::mask_view<double>>);
+  ASSERT_EQ(selected.size(), 3);
+  EXPECT_EQ(selected(0), 3.0);
+  EXPECT_EQ(selected(1), 13.0);
+  EXPECT_EQ(selected(2), 11.0);
+
+  selected(1) = 130.0;
+  EXPECT_EQ(a(1, 3), 130.0);
+}
+
+TEST(MaskViewConstructionTest, IndirectViewMaskMismatchThrows) {
+  numcxx::dmat a = {{1, 2}, {3, 4}};
+  auto view = a(numcxx::full_extent, numcxx::uvec{1, 0});
+  numcxx::bvec wrong_size(5);
+  EXPECT_THROW((void)view[wrong_size], std::invalid_argument);
+}
+
+TEST(MaskViewConstructionTest, MaskViewEvalReturnsOwningCopy) {
+  numcxx::dvec a = {1, 2, 3, 4};
+  auto selected = a[a > 2.0];
+  auto owning = selected.eval();
+  static_assert(std::is_same_v<decltype(owning), numcxx::dvec>);
+  ASSERT_EQ(owning.size(), 2);
+  EXPECT_EQ(owning(0), 3.0);
+  EXPECT_EQ(owning(1), 4.0);
+
+  owning(0) = 30.0;
+  EXPECT_EQ(a(2), 3.0);
+  EXPECT_EQ(selected(0), 3.0);
+}
+
+TEST(MaskViewConstructionTest, ReversedIndirectViewMaskUsesLogicalOffsets) {
+  numcxx::dmat a = {{0, 1, 2, 3}, {10, 11, 12, 13}, {20, 21, 22, 23}};
+  auto reversed = a(numcxx::full_extent, numcxx::slice{{}, {}, -1});
+  auto view = reversed(numcxx::full_extent, numcxx::uvec{0, 3}); // logical columns 3, 0
+
+  auto selected = view[view > 10.0];
+  ASSERT_EQ(selected.size(), 3);
+  EXPECT_EQ(selected(0), 13.0);
+  EXPECT_EQ(selected(1), 23.0);
+  EXPECT_EQ(selected(2), 20.0);
+
+  selected(2) = 200.0;
+  EXPECT_EQ(a(2, 0), 200.0);
+}
