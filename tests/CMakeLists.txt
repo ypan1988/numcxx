@@ -32,6 +32,7 @@ set(TEST_TARGETS
     test_et_layout
     test_indirect_view_ix
     test_native_selectors
+    test_indirect_descriptor
 )
 
 foreach(TEST_TARGET IN LISTS TEST_TARGETS)
