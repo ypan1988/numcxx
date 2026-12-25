@@ -1,413 +1,812 @@
-# API Documentation for NumCxx 0.1
+# NumCxx 0.1 API Reference
 
+NumCxx is a compact C++ library for dense numerical arrays. Its expression-oriented
+style is close to `std::valarray`, extended to multidimensional arrays with
+NumPy-style indexing. Operations are element-wise: NumCxx is an array library,
+not a linear-algebra library.
+
+NumCxx is built on the `mdspan`, `mdarray`, and `submdspan` model. You do not need
+to know those types to use NumCxx, but they explain why a whole axis is written
+as `full_extent`, why some selectors have the same names as `submdspan` selectors,
+and why a const view can still modify its elements.
+
+**Preamble**
+
+- First-time users: start with the [quick tour](#quick-tour), then look up
+  individual entries below.
+- For indexing, see [element access](#element-access), [basic slicing](#slicing),
+  [fancy indexing](#fancy-indexing), and [mask indexing](#mask-indexing).
+- For the supported numerical work, see [expressions](#expressions) and
+  [reductions](#reductions).
+- Older drafts used `at()` and `ix(...)`; neither is a v0.1 API. See
+  [scope notes](#scope).
+
+<a id="overview"></a>
 ## Overview
-+ [ndarray, vector, matrix and cube classes](#ndarray-classes)
-+ [indexing and slicing](#indexing-and-slicing)
-+ [member functions and variables](#member-functions-and-variables)
-+ [reductions](#reductions)
 
-<a id="ndarray-classes"></a>
-## NdArray, Vector, Matrix and Cube Classes
-| | |
+### Array classes and selectors
+
+| Entry | Description |
 |---|---|
-| **[`ndarray`](#ndarray-def)** | dense N-d array class |
-| **[`vec` / `vec_fixed`](#vec-def)** | 1-d vector class (ndarray alias) |
-| **[`mat` / `mat_fixed`](#mat-def)** | 2-d matrix class (ndarray alias) |
-| **[`cube` / `cube_fixed`](#cube-def)** | 3-d cube class (ndarray alias) |
-| **[operators](#operators)** | +, −, *, %, /, ==, !=, <=, >=, <, >, &&, \|\| |
+| [`ndarray<T, Extents, LayoutPolicy>`](#ndarray) | dense, owning N-dimensional array |
+| [`vec<T>` / `mat<T>` / `cube<T>`](#aliases) | rank-1, rank-2 and rank-3 dynamic aliases |
+| [`vec_fixed`, `mat_fixed`, `cube_fixed`](#aliases) | compile-time-sized aliases |
+| [`gslice_view`](#view-classes) | non-owning result of basic slicing |
+| [`indirect_view`](#view-classes) | non-owning result of fancy indexing |
+| [`mask_view`](#view-classes) | non-owning result of a boolean-mask selection |
+| [`slice`](#slice) | high-level start/stop/step selector |
+| [`gslice`](#slicing) | packaged basic-selector syntax |
+| [`indirect`](#fancy-indexing) | packaged fancy-index syntax |
 
-<a id="indexing-and-slicing"></a>
-## Indexing and Slicing
-| | |
+### Member functions and operations
+
+| Entry | Description |
 |---|---|
-| **[element access](#element-access)** | multi-dim access via `()`, physical access via `[]` / `at()` and logical access via `flat()` / `flat_unchecked()` |
-| **[`slice(start, stop, step=1)`](#slice-def)** | NumPy-style slice descriptor; one dimension per call |
-| **[basic slicing](#gslice-view-def)** | ranges and rank reduction via `()` or `[gslice(...)]` |
-| **[fancy indexing](#indirect-view-def)** | discrete and mixed selection via `()` or `[indirect(...)]` |
-| **[mask indexing](#mask-view-def)** | boolean filtering via `[mask]` |
+| [creating arrays](#creating-arrays) | sized construction, initializer lists, copying expressions |
+| [reading and writing elements](#element-access) | `()`, `flat()`, `flat_unchecked()`, and rank-1 `[]` |
+| [array inspection](#inspection) | `.size()`, `.empty()`, `.extent()`, `.data()`, iterators |
+| [basic slicing](#slicing) | `slice`, `full_extent`, `gslice`, native selectors |
+| [fancy indexing](#fancy-indexing) | index vectors and mixed discrete selections |
+| [mask indexing](#mask-indexing) | filtering with boolean expressions or byte masks |
+| [expressions](#expressions) | element-wise operators, functions, and assignment |
+| [`.eval()`](#eval) | materialize a view or lazy expression as an owning array |
+| [reductions](#reductions) | `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `argmin`, `argmax`, `any`, `all` |
+| [memory layout](#layout) | row-major, column-major, and the default layout |
+| [lifetime and assignment](#lifetime) | view ownership rules and write-through assignment |
+| [low-level interop](#low-level) | mdspan handles, strides, and iterators |
+| [errors](#errors) | exception behavior and configuration |
 
+<a id="quick-tour"></a>
+## Quick tour
 
-<a id="member-functions-and-variables"></a>
-## Member Functions and Variables
+```cpp
+#include <numcxx.h>
+#include <iostream>
 
-<a id="ndarray-def"></a>
+int main() {
+  using namespace numcxx;
+
+  dmat A = {{1, 2, 3}, {4, 5, 6}};
+
+  auto row = A(1, full_extent); // non-owning row view; shape (3)
+  row += 10.0;                  // modifies the second row of A as well
+
+  dmat B = A + 1.0;             // element-wise; result owns its storage
+  dmat reversed = A(slice{{}, {}, -1}, full_extent); // owning reversed copy
+  dvec selected = A[A > 10.0];  // owning copy of selected values
+
+  std::cout << B(1, 2) << '\n'; // 17
+}
+```
+
+The three ideas used throughout this reference are:
+
+1. **`ndarray` owns its storage.**
+2. **Indexing an array produces a non-owning view.** A view reads and writes the
+   original array.
+3. **Constructing an `ndarray` from a view or expression, or calling `.eval()`,
+   materializes an independent owning copy.**
+
+<a id="array-classes"></a>
+## Array classes
+
+<a id="ndarray"></a>
 ### `ndarray<T, Extents, LayoutPolicy>`
-+ `ndarray` is a template class that represents a **generic, multidimensional array**.
-	+ **`T`**: the type (`double`, `float`, `int`, ...) of the stored elements.
-	+ **`Extents`**: describes the rank (i.e., number of dimensions) and size of each dimension. You can choose:
-	    + Dynamic extents with `dextents<Rank>` (e.g., dextents<2> for a 2-D ndarray whose shape is decided at run-time).
-		+ Compile-time extents with `extents<Dims...>`(e.g., extents<2, 3> for a fixed 2x3 ndarray).
-	+ **`LayoutPolicy`**: specifies how multidimensional indices are mapped to linear storage. Two options are available, namely `layout_right` (row-major ordering) and `layout_left` (column-major ordering). Row-major is the default; configure with `-DNUMCXX_DEFAULT_LAYOUT_LEFT=ON` to use column-major as the default layout.
-+ Constructors:
-    + `ndarray(SizeTypes... dyn_exts)` - with dynamic extents (rank must match `Extents::rank()`).
-    + `ndarray(const ndarray &other)` - copy constructor.
-    + `ndarray(ndarray &&other)` - move constructor.
-    + `ndarray(const gslice_view<T, Ex, Lp> &sv)` - from a slice view.
-    + `ndarray(const mask_view<T> &mv)` - from a mask view.
-    + `ndarray(const indirect_view<T> &iv)` - from an indirect view.
 
-+ Examples:
+Dense, owning multidimensional array. Each `ndarray` owns a contiguous block of
+storage and releases it automatically.
 
-```cpp
-ndarray<double, dextents<2>, layout_right> m1(3, 4);
-ndarray<double, extents<3, 4>> m2;
-m1(0, 1) = 5.0;
-```
-
-+ vector, matrix, cube classes are type aliases that fix the `Extents` / `LayoutPolicy` parameter of `ndarray`:
-
-  |dimensions|dynamic extents|fixed extents|
-  |----------|---------------|-------------|
-  |1D|`vec<T> = ndarray<T, dextents<1>>`|`vec_fixed<T, N> = ndarray<T, extents<N>>`|
-  |2D|`mat<T> = ndarray<T, dextents<2>>`|`mat_fixed<T, M, N> = ndarray<T, extents<M, N>>`| 
-  |3D|`cube<T> = ndarray<T, dextents<3>>`|`cube_fixed<T, M, N, K> = ndarray<T, extents<M, N, K>>`|
-
-<a id="vec-def"></a>
-### `vec<T>` / `vec_fixed<T, N>`
-+ Type alias for 1D `ndarray`.
-+ For convenience, the following vector typedefs are defined:
-    
-```cpp
-// dynamic vectors
-dvec = vec<double>
-fvec = vec<float>
-ivec = vec<int>
-uvec = vec<unsigned>
-
-// static vectors: vec_fixed<T, N>, with N = 2, 3, 4
-dvec2 / dvec3 / dvec4 = vec_fixed<double,N>
-fvec2 / fvec3 / fvec4 = vec_fixed<float, N>
-ivec2 / ivec3 / ivec4 = vec_fixed<int, N>
-uvec2 / uvec3 / uvec4 = vec_fixed<unsigned, N>
-```
-
-<a id="mat-def"></a>
-### `mat<T>` / `mat_fixed<T, M, N>`
-+ Type alias for 2D `ndarray`.
-+ For convenience, the following matrix typedefs are defined:
-
-```cpp
-// dynamic matrices
-dmat = mat<double>
-fmat = mat<float>
-imat = mat<int>
-umat = mat<unsigned>
-
-// static square matrices: mat_fixed<T, N, N>, with N = 2, 3, 4
-dmat22 / dmat33 / dmat44 = mat_fixed<double, N, N>
-fmat22 / fmat33 / fmat44 = mat_fixed<float, N, N>
-imat22 / imat33 / imat44 = mat_fixed<int, N, N>
-umat22 / umat33 / umat44 = mat_fixed<unsigned, N, N>
-```
-
-<a id="cube-def"></a>
-### `cube<T>` / `cube_fixed<T, M, N, K>`
-+ Type alias for 3D `ndarray`.
-+ For convenience, the following cube typedefs are defined:
-
-```cpp
-// dynamic cubes
-dcube = cube<double>
-fcube = cube<float>
-icube = cube<int>
-ucube = cube<unsigned>
-
-// static cubes: cube_fixed<T, N, N, N>, with N = 2, 3, 4
-dcube222 / dcube333 / dcube444 = cube_fixed<double, N, N, N>
-fcube222 / fcube333 / fcube444 = cube_fixed<float, N, N, N>
-icube222 / icube333 / icube444 = cube_fixed<int, N, N, N>
-ucube222 / ucube333 / ucube444 = cube_fixed<unsigned, N, N, N>
-```
-
-<a id="operators"></a>
-### Operators: `+, -, *, %, /, ==, !=, <=, >=, <, >, &&, ||`
-
-- Overloaded operators for `ndarray`, `vec / vec_fixed`, `mat / mat_fixed`, `cube / cube_fixed`, and compatible NumCxx expressions.
-- Operations are performed element-wise.
-- Array operations require compatible shapes.
-- Scalar operations apply the scalar to each element.
-
-**Operations:**
-
-| operator | operation |
+| Template parameter | Meaning |
 |---|---|
-| `+` | element-wise addition of two objects, or addition of an object and a scalar |
-| `-` | element-wise subtraction of two objects, subtraction involving a scalar, or negation of an object |
-| `*` | element-wise multiplication of two objects, or multiplication of an object by a scalar |
-| `/` | element-wise division of two objects, or division involving a scalar |
-| `%` | element-wise modulo of two objects, or modulo involving a scalar |
-| `==` | element-wise equality comparison |
-| `!=` | element-wise inequality comparison |
-| `>=` | element-wise greater-than-or-equal comparison |
-| `<=` | element-wise less-than-or-equal comparison |
-| `>` | element-wise greater-than comparison |
-| `<` | element-wise less-than comparison |
-| `&&` | element-wise logical AND |
-| `\|\|` | element-wise logical OR |
+| `T` | element type |
+| `Extents` | rank and dimensions: `dextents<Rank>` for run-time dimensions, or `extents<Dims...>` for compile-time dimensions |
+| `LayoutPolicy` | `layout_right` (row-major) or `layout_left` (column-major); defaults to `default_layout` |
 
-Value expressions can directly construct an `ndarray` or be assigned to an
-already-sized array. Construction deduces dynamic extents from the expression;
-assignment requires the destination shape to match.
+The short names `vec`, `mat`, and `cube` are dynamic-extent aliases of
+`ndarray`; see [aliases](#aliases).
 
-Expressions are lazy views over their operands. Keep operands alive and
-structurally unchanged until the expression is consumed; moving, reassigning,
-or otherwise reallocating an operand invalidates a stored expression. Element
-writes that do not reallocate storage are observed when the expression is
-evaluated.
+Constructors:
 
-View handles provide `.eval()` to materialize an owning copy as
-`ndarray<value_type, extents_type, default_layout>`. The result preserves the
-view's extents type, including static extents and mixed static/dynamic
-extents; its elements are stored independently in the default layout.
+| Form | Meaning |
+|---|---|
+| `ndarray()` | default constructed; dynamic extents are empty, while fixed extents already have their compile-time size |
+| `ndarray(dynamic_extents...)` | sized array; one value for each dynamic extent |
+| `ndarray({{...}, {...}})` | nested initializer list; interpreted as logical rows at every rank |
+| `ndarray(expr)` | construct an owning array from a view or value expression |
+| `ndarray(const ndarray&)` | deep copy |
+| `ndarray(ndarray&&)` | move |
 
-`gslice_view` and `indirect_view` values are created by array slicing
-operations. Their mdspan descriptors and indirect accessors are internal
-representation details and are not public constructor inputs. Copying, moving
-and assigning existing view handles remain supported.
+An existing sized array can be filled by assigning a scalar (`A = 0.0`).
+Assignment from an expression or another array type requires compatible shape;
+assignment from a same-type owning `ndarray` uses ordinary owning copy/move
+assignment.
+
+Initializer lists are logical: the outermost list is axis 0, the next is axis 1,
+and so on, regardless of the physical layout. Jagged lists and empty lists are
+rejected with `std::invalid_argument`. When the destination has compile-time
+extents, a shape mismatch is also rejected with `std::invalid_argument`.
+
+**Examples:**
+
+```cpp
+dvec v(5);                        // dynamic 1-D array
+dmat A(2, 3);
+A = 0.0;                          // fill existing elements
+imat22 M = {{1, 2}, {3, 4}};      // compile-time 2 x 2 extents
+dmat B = {{1, 2, 3}, {4, 5, 6}};  // nested initializer list
+
+dmat C = 2.0 * A + B;             // owning result of an expression
+dmat D = A;                       // owning copy
+dmat E = std::move(A);            // owning move
+```
+
+**See also:** [aliases](#aliases), [creating arrays](#creating-arrays),
+[layout](#layout), [lifetime and assignment](#lifetime).
+
+<a id="aliases"></a>
+### `vec`, `mat`, `cube`, fixed-size types, and typed aliases
+
+The short aliases use dynamic extents and `default_layout`:
+
+| Type | Equivalent |
+|---|---|
+| `vec<T>` | `ndarray<T, dextents<1>>` |
+| `mat<T>` | `ndarray<T, dextents<2>>` |
+| `cube<T>` | `ndarray<T, dextents<3>>` |
+| `vec_fixed<T, N>` | `ndarray<T, extents<N>>` |
+| `mat_fixed<T, M, N>` | `ndarray<T, extents<M, N>>` |
+| `cube_fixed<T, M, N, K>` | `ndarray<T, extents<M, N, K>>` |
+
+`vec<T>` is a general rank-1 array. It is not a special column vector, and
+NumCxx has no separate row-vector class.
+
+The following element-type aliases are defined:
+
+| Element type | Vector | Matrix | Cube |
+|---|---|---|---|
+| `unsigned char` | `bvec` | `bmat` | `bcube` |
+| `index_type` (signed) | `ivec` | `imat` | `icube` |
+| `size_type` (unsigned) | `uvec` | `umat` | `ucube` |
+| `float` | `fvec` | `fmat` | `fcube` |
+| `double` | `dvec` | `dmat` | `dcube` |
+| `std::complex<float>` | `cx_fvec` | `cx_fmat` | `cx_fcube` |
+| `std::complex<double>` | `cx_dvec` | `cx_dmat` | `cx_dcube` |
+
+`size_type` is `std::size_t` by default and `index_type` is `std::ptrdiff_t`.
+The `b*` arrays are byte arrays intended for logical values: zero means false
+and nonzero means true. They are also accepted as masks.
+
+Fixed-size typed aliases exist for sizes 2, 3, and 4, for the families `f`, `d`,
+`i`, `u`, `cx_f`, and `cx_d`:
+
+```cpp
+dvec3   // vec_fixed<double, 3>
+fmat22  // mat_fixed<float, 2, 2>
+imat44  // mat_fixed<index_type, 4, 4>
+ucube333
+cx_dmat22
+```
+
+For an explicit layout, use the `ndarray` template directly:
+
+```cpp
+using left_matrix = ndarray<double, dextents<2>, layout_left>;
+```
+
+**See also:** [`ndarray`](#ndarray), [layout](#layout).
+
+<a id="view-classes"></a>
+### View classes
+
+| Type | Created by | Meaning |
+|---|---|---|
+| `gslice_view` | basic slicing with `()`, `slice`, `gslice`, or a single-slice `[]` | non-owning view of a regular subarray |
+| `indirect_view` | fancy indexing with `indirect`, index vectors, or `A[uvec]` | non-owning view of discrete/mixed selections |
+| `mask_view` | mask indexing `A[mask]` | non-owning one-dimensional selection of masked elements |
+
+All three are views over storage owned elsewhere. They support element access,
+`flat()/flat_unchecked()`, whole-array reductions, write-through assignment, and
+expression operations. `gslice_view` and `indirect_view` also provide
+[`.eval()`](#eval); any view can be materialized by constructing an `ndarray`
+from it.
+
+Views are created only by array indexing and slicing. Their internal descriptors
+are not public constructor inputs. Views do not expose `to_mdspan()`.
+
+View handles use shallow const semantics, like `std::mdspan` and `std::span`: a
+`const` view object can still modify its referenced elements. Use a view whose
+element type is const, such as a view obtained from a `const ndarray`, for
+read-only access. An owning `const ndarray` is read-only.
+
+**See also:** [slicing](#slicing), [fancy indexing](#fancy-indexing),
+[mask indexing](#mask-indexing), [lifetime](#lifetime).
+
+<a id="creating-arrays"></a>
+## Creating arrays
+
+Use a sized constructor, a nested initializer list, or an expression/view:
+
+```cpp
+dvec v(5);
+dmat A(2, 3);
+A = 0.0;
+
+imat22 M = {{1, 2}, {3, 4}};
+dmat B = {{1, 2, 3}, {4, 5, 6}};
+
+dmat C = 2.0 * A + B;       // value expression
+dvec row_copy = A(1, full_extent);
+dvec only_positive = A[A > 0.0];
+```
+
+Construction from an expression always creates an owning array. Construction
+from a nested list requires a rectangular list compatible with the extents.
+
+There are no `zeros`, `ones`, `eye`, or random-fill helpers in v0.1. To fill an
+already sized array, assign a scalar (`A = value`).
+
+**See also:** [`ndarray`](#ndarray), [`eval()`](#eval),
+[lifetime and assignment](#lifetime).
+
+<a id="element-access"></a>
+## Element access
+
+Member access is available on `ndarray`, `gslice_view`, `indirect_view`, and
+`mask_view` as applicable.
+
+| Form | Meaning | Checked | Negative index |
+|---|---|---|---|
+| `A(i, j, ...)` | multidimensional access, one index per selected axis | yes | yes |
+| `A.flat(i)` | logical flattened access in `default_layout` order | yes | yes |
+| `A.flat_unchecked(i)` | logical flattened access in `default_layout` order | no | no |
+| `A[i]`, rank-1 only | physical linear access | no | no |
+
+Indexing is zero-based. `operator()` accepts negative indices, which count from
+the end of the corresponding axis:
+
+```cpp
+A(1, 2) = 7.0;
+double x = A(-1, -1); // same as A(A.extent(0) - 1, A.extent(1) - 1)
+```
+
+If every supplied argument is an integer but fewer than `rank()` arguments are
+supplied, trailing axes are selected in full and the result is a view:
+
+```cpp
+auto row = A(1);       // rank-1 view of row 1
+auto plane = cube(2);  // rank-2 view of plane 2
+```
+
+Scalar integer indices are integral types other than `bool`. Bounds are checked
+for partial scalar indexing as well as ordinary element access. A full set of
+scalar integers returns an element; fewer than `rank()` returns a view.
+
+`flat()` and `flat_unchecked()` use the **logical flattened order** of
+`default_layout`: for `layout_right`, the last axis varies fastest; for
+`layout_left`, the first axis varies fastest. This order is independent of the
+array's physical `LayoutPolicy` and independent of whether a view is reversed or
+indirect:
+
+```cpp
+ndarray<double, dextents<2>, layout_left> L(2, 3);
+auto first = L.flat(0); // logical (0, 0), not necessarily L.data()[0]
+```
+
+For a reversed, strided, or fancy-indexed view, `flat()` follows that view's own
+logical shape and coordinates.
+
+`A[i]` is element access only for rank-1 objects. On higher-rank objects `[]` is
+used for packaged slicing syntax described in the next sections. There is no
+`at()` member in NumCxx 0.1.
+
+**See also:** [basic slicing](#slicing), [fancy indexing](#fancy-indexing),
+[mask indexing](#mask-indexing), [errors](#errors).
+
+<a id="inspection"></a>
+### Array inspection
+
+| Member | Result |
+|---|---|
+| `.rank()` / `.rank_dynamic()` | total rank / number of run-time extents |
+| `.extent(r)` / `.extents()` | size of axis `r` / the extents object |
+| `.size()` / `.empty()` | total number of elements / `size() == 0` |
+| `.stride(r)` | mdspan stride for axis `r` |
+| `.data()` | pointer to physical storage; `ndarray` only |
+| `.to_mdspan()` | mdspan view of the owning array; `ndarray` only |
+
+```cpp
+size_type n = A.size();
+index_type rows = A.extent(0);
+double* p = A.data();
+auto span = A.to_mdspan();
+```
+
+`data()` points to contiguous physical storage. For `ndarray`, `begin()`,
+`end()`, `cbegin()`, and `cend()` provide contiguous random-access iterators,
+with mutable and const forms. Iteration follows physical storage order; for the
+default layout this is the same as `flat()` order. Non-default-layout arrays
+iterate in their physical order.
+
+**See also:** [low-level interop](#low-level), [layout](#layout).
+
+<a id="slicing"></a>
+## Slicing and views
+
+Basic slicing is written like element access, but with at least one non-scalar
+basic selector (such as `slice` or `full_extent`). The result is a `gslice_view`:
+
+```cpp
+dmat A(4, 5);
+
+auto rows = A(slice{1, 3}, full_extent);    // rows 1 and 2; shape (2, 5)
+auto cols = A(full_extent, slice{0, 5, 2}); // columns 0, 2, 4
+auto row  = A(1, full_extent);              // rank reduction; shape (5)
+```
+
+Trailing selectors may be omitted and default to `full_extent`.
+
+### Basic selectors
+
+- **Integer:** selects one coordinate. Integers support negative indexing in
+  NumCxx slicing. A full set of integer indices returns an element; a partial
+  set returns a view with trailing axes full.
+- **`full_extent`:** selects the entire axis. This is the preferred native
+  spelling; it is equivalent in meaning to `slice{}`.
+- **`slice`:** the high-level NumPy-style selector, with negative bounds,
+  negative steps, and clipping. It always retains the dimension.
+- **Native `submdspan` selectors:** `extent_slice`, `range_slice`, pair-like
+  values, and integral-constant values; see
+  [advanced selectors](#native-selectors).
+
+The selection can be packaged with `gslice(...)`:
+
+```cpp
+auto rows = A[gslice(slice{1, 3}, full_extent)];
+```
+
+This is equivalent to `A(slice{1, 3}, full_extent)`. A one-axis basic selection
+also accepts the direct form `A[slice{...}]`. On a rank-1 array, `A[i]` remains
+unchecked physical element access.
+
+<a id="slice"></a>
+### `slice`
+
+Member of the basic selector family used by `operator()` and `gslice(...)`.
+
+```cpp
+slice(start, stop, step = 1)
+```
+
+`start` and `stop` are half-open: `start` is included and `stop` is excluded.
+`step` defaults to 1. Missing `start` or `stop` can be written as `{}` or
+`std::nullopt`.
+
+| Form | Meaning |
+|---|---|
+| `slice{}` | whole dimension |
+| `slice{1, 5}` | elements 1, 2, 3, 4 |
+| `slice{0, 10, 2}` | elements 0, 2, 4, 6, 8 |
+| `slice{-3, {}}` | the last three elements |
+| `slice{{}, 5}` | from the beginning up to, but not including, 5 |
+| `slice{2, {}}` | from element 2 to the end |
+| `slice{{}, {}, 2}` | every second element |
+| `slice{{}, {}, -1}` | whole dimension in reverse |
+
+Positive steps follow Python/NumPy clipping rules. Negative steps follow
+NumPy's reverse-slice rules and select in reverse order. A zero step is invalid
+and throws `std::invalid_argument` when the slice is applied.
+
+**Examples:**
+
+```cpp
+auto reversed_rows = A(slice{{}, {}, -1}, full_extent);
+auto reversed_cols = A(full_extent, slice{{}, {}, -1});
+auto every_other   = A(slice{0, 4}, slice{0, 5, 2});
+```
+
+**See also:** [`full_extent`](#slicing), [advanced selectors](#native-selectors),
+[fancy indexing](#fancy-indexing), [errors](#errors).
+
+<a id="native-selectors"></a>
+### Advanced selectors from `submdspan`
+
+NumCxx accepts the selector family of `submdspan` in addition to `slice`:
+
+- scalar integer indices and `full_extent`;
+- integral-constant values such as `std::integral_constant<int, 1>`;
+- `numcxx::extent_slice<Offset, Extent, Stride>{offset, count, stride}`;
+- `numcxx::range_slice<First, Last, Stride>{first, last, stride}` for the
+  forward half-open range `[first, last)` with the given stride;
+- pair-like values with two elements: `std::pair`, `std::array<T, 2>`,
+  `std::tuple<T, U>`, and other two-element tuple-protocol types.
+
+These selectors are forward-only and use strict range semantics. Unlike
+`slice`, they do not clamp or reverse. Negative bounds, zero/negative strides,
+reversed ranges, and out-of-bounds selections throw `std::invalid_argument`.
+`std::pair{1, 4}` is equivalent to `slice{1, 4}` only for a valid forward
+range. An `extent_slice` preserves its compile-time extent and stride types
+when those types are integral constants.
+
+`bool` is not accepted as a scalar index; booleans are reserved for masks and
+boolean expressions.
+
+**See also:** [`slice`](#slice), [fancy indexing](#fancy-indexing).
+
+<a id="fancy-indexing"></a>
+## Fancy indexing
+
+Fancy indexing selects discrete coordinates along one or more axes and returns
+an `indirect_view`. An index vector is a `uvec` (a rank-1 `size_type` array).
+
+```cpp
+imat A(4, 5);
+
+uvec rows = {3, 1};
+uvec cols = {0, 2, 4};
+
+auto selected_rows = A(rows, full_extent);  // shape (2, 5)
+auto selected_cols = A(full_extent, cols);  // shape (4, 3)
+auto block = A(rows, cols);                 // shape (2, 3)
+```
+
+- Index vectors are zero-based, unsigned, bounds-checked, and used in the order
+  given. Repeated indices and unsorted indices are allowed. An empty index
+  vector produces a zero-length axis.
+- Multiple index vectors select coordinates independently on their axes. They
+  form the Cartesian product (outer indexing); there is no NumPy-style paired or
+  broadcast advanced indexing.
+- Index vectors may be mixed with integers, `slice`, `full_extent`, and native
+  selectors. Omitted trailing axes default to `full_extent`.
+- The selection can be packaged with `indirect(...)`:
+
+```cpp
+auto rows = A[indirect(rows, full_extent)]; // same as A(rows, full_extent)
+```
+
+- A single `uvec` can also be passed directly to `[]`:
+
+```cpp
+auto direct_rows = A[uvec{3, 1}]; // trailing axes are full
+auto first_row = direct_rows[uvec{1}];
+```
+
+  The result is an `indirect_view` for both `ndarray` and `gslice_view`.
+- Fancy indexing composes with further slicing relative to the current view's
+  logical coordinates:
+
+```cpp
+auto rows = A(uvec{3, 1}, full_extent);
+auto refined = rows(uvec{1, 0}, slice{0, 3}); // shape (2, 3)
+```
+
+Scaling or selecting through an indirect view never modifies its parent view's
+mapping. A scalar index on an indirect view removes that logical axis.
+
+**See also:** [`slice`](#slice), [mask indexing](#mask-indexing),
+[view classes](#view-classes), [lifetime](#lifetime).
+
+<a id="mask-indexing"></a>
+## Mask indexing
+
+Mask indexing selects elements for which a mask is true and returns a
+one-dimensional `mask_view`.
+
+```cpp
+dmat A(4, 5);
+auto positives = A[A > 0.0];
+
+bmat mask(4, 5);            // byte array: zero is false, nonzero is true
+auto selected = A[mask];
+```
+
+The mask must contain the same number of elements as the array; a mismatch
+throws `std::invalid_argument`. The result is always one-dimensional, with
+elements in logical flattened order (`default_layout`). Mask indexing supports
+rank-2 and higher arrays, explicit layouts, and reversed or strided source
+views. It is available on `ndarray` and `gslice_view`.
+
+A `mask_view` is non-owning. It supports element access, write-through
+assignment, expression operations, reductions, and materialization into an
+owning array:
+
+```cpp
+dvec values = {1, 2, 3, 4};
+auto selected = values[values > 2.0];
+selected += 10.0;             // modifies the selected values in values
+
+dvec copy(selected);          // independent owning copy
+```
+
+**See also:** [view classes](#view-classes), [expressions](#expressions),
+[reductions](#reductions), [lifetime](#lifetime).
+
+<a id="expressions"></a>
+## Element-wise expressions
+
+Operators and element-wise functions apply to `ndarray`, views, and nested
+expressions. Scalars are accepted on either side of binary operations.
+
+| Operators | Meaning |
+|---|---|
+| `+`, `-`, `*`, `/`, `%` | element-wise arithmetic |
+| `&`, `\|`, `^`, `<<`, `>>` | bitwise operations on integral arrays |
+| `==`, `!=`, `<`, `<=`, `>`, `>=` | element-wise comparison |
+| `&&`, `\|\|` | element-wise logical AND / OR |
+| unary `+`, `-`, `~`, `!` | element-wise unary operations |
+
+`*` is multiplication of corresponding elements, **not** matrix multiplication.
+Array operands must have identical shapes; v0.1 has no broadcasting and no
+matrix product. Comparisons and logical operators produce boolean expressions
+that can be used as masks.
+
+Expressions are lazy: an expression node refers to its operands. Keep the
+operands alive and do not reassign or move them until the expression is
+consumed:
+
+```cpp
+dmat A = {{1, 2}, {3, 4}};
+dmat B = {{5, 6}, {7, 8}};
+
+dmat C = 2.0 * A + B; // owning result
+C += A;               // element-wise compound assignment
+C = 0.0;              // fill all existing elements with a scalar
+```
+
+An expression can construct an `ndarray`; for compile-time extents the shape is
+checked. Assigning an expression to an already sized `ndarray` requires exact
+shape match and leaves the destination unchanged on mismatch.
+
+Compound assignments are available for scalar and expression operands:
+`=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=`.
+
+<a id="functions"></a>
+### Element-wise functions
+
+These functions take arrays, views, or expressions and return lazy expressions:
+
+| Function | Operation |
+|---|---|
+| `abs(x)` | magnitude; for complex input the result is real |
+| `conj(x)`, `real(x)`, `imag(x)` | complex conjugate and real/imaginary components |
+| `arg(x)`, `angle(x)` | phase angle |
+| `exp(x)`, `log(x)`, `log10(x)`, `sqrt(x)` | exponential and logarithmic functions |
+| `sin(x)`, `cos(x)`, `tan(x)` | trigonometric functions |
+| `asin(x)`, `acos(x)`, `atan(x)` | inverse trigonometric functions |
+| `sinh(x)`, `cosh(x)`, `tanh(x)` | hyperbolic functions |
+| `pow(x, y)`, `atan2(x, y)` | binary element-wise functions |
+| unary `+`, `-`, `~`, `!` | element-wise unary operators |
+
+**Examples:**
+
+```cpp
+dmat A = {{1.0, 2.0}, {3.0, 4.0}};
+dmat B = sqrt(A) + pow(A, 2);
+dvec positive = A[A > 0.0];
+```
+
+**See also:** [operators](#expressions), [reductions](#reductions),
+[mask indexing](#mask-indexing).
 
 <a id="reductions"></a>
 ## Reductions
 
-`ndarray`, `gslice_view`, `indirect_view`, `mask_view`, and value expressions
-provide whole-array reductions (`sum`, `min`, `max`, `prod`, `mean`, `var`,
-`std`, `any`, `all`, `argmin`, and `argmax`). Reductions traverse their inputs
-directly; views and expressions do not need to be evaluated into a temporary
-array first. Axis-based reductions are not part of this API.
+All reductions are whole-array operations. They are member functions of
+`ndarray`, `gslice_view`, `indirect_view`, `mask_view`, and value expressions;
+no temporary owning copy is required. Axis-based reductions are not part of
+v0.1.
 
-- `mean` returns a floating-point result for integral inputs. `var` uses
-  population variance (`ddof = 0`); complex input produces real variance and
-  standard deviation.
-- Empty `sum` and `min` / `max` return the existing value-initialized result,
-  while empty `prod` is `1`.
-- `mean`, `var`, `std`, `argmin`, and `argmax` throw `std::runtime_error` when
-  no elements are available to reduce.
-- `argmin` and `argmax` return the first matching index in `flat_unchecked()`
-  order: C-order for `layout_right` and F-order for `layout_left`. This
-  layout-aware order differs from NumPy's fixed C-order flat indices. Existing
-  complex ordering and NaN comparison behavior are retained rather than made
-  NumPy-compatible.
-- `any` and `all` treat nonzero values as true and return `bool`. Empty inputs
-  follow the logical identities: `any` is false and `all` is true.
-- `bvec`, `bmat`, and `bcube` are dynamic `unsigned char` arrays intended for
-  logical values; zero means false and nonzero means true.
+<a id="sum_prod"></a>
+### `.sum()` and `.prod()`
 
-## Indexing and Slicing
+Return the sum or product of all elements as `value_type`.
 
-Element access supports multidimensional, physical linear, and logical flattened indexing, with checked and unchecked forms.
+- Empty `sum()` returns a value-initialized result (`T{}`).
+- Empty `prod()` returns 1.
 
-| Access | Checked | Unchecked |
-|---|---|---|
-| multidimensional | `A(i, j, ...)` | `A[i, j, ...]` (C++23 TODO) |
-| physical linear | `A.at(i)` | `A[i]` |
-| logical flattened | `A.flat(i)` | `A.flat_unchecked(i)` |
+```cpp
+dmat A = {{1, 2}, {3, 4}};
+double total = A.sum();     // 10
+double product = A.prod();  // 24
+```
 
-<br><br>
+**See also:** [`.min()` / `.max()`](#min_max), [`.mean()`](#mean).
 
-Selection is divided into basic slicing, fancy indexing, and mask indexing.
+<a id="min_max"></a>
+### `.min()` and `.max()`
 
-| Operation | Selectors | Direct syntax | Packaged syntax | Result |
-|---|---|---|---|---|
-| basic slicing | integer, `slice`, `full_extent`, native `submdspan` selectors | `A(...)` | `A[gslice(...)]` | `gslice_view` |
-| fancy indexing | basic slicing + `uvec` | `A(...)` or `A[uvec]` | `A[indirect(...)]` | `indirect_view` |
-| mask indexing | boolean mask | - | `A[mask]` | `mask_view` |
+Return the minimum or maximum element as `value_type`. On empty input they
+return a value-initialized result.
 
-<br><br>
+```cpp
+double lo = A.min();
+double hi = A.max();
+```
 
-<a id="element-access"></a>
-### Element access via `()`, `[]`, `at()` and `flat()/flat_unchecked()`
+**See also:** [`.argmin()` / `.argmax()`](#argmin_argmax),
+[`.sum()` / `.prod()`](#sum_prod).
 
-Provides three ways to access individual elements: multidimensional indexing, physical linear indexing, and logical flattened indexing.
+<a id="mean"></a>
+### `.mean()`
 
-| | |
-|---|---|
-| **`(i, j, ...)`** | Checked multidimensional access using one index per dimension. |
-| **`[i, j, ...]` (C++23 TODO)** | Unchecked multidimensional access using one index per dimension. |
-| **`.at(i)`** | Checked physical linear access at index `i`. Throws `std::out_of_range` if `i` is out of range (when exceptions are enabled). |
-| **`[i]`** | Unchecked physical linear access at index `i`. |
-| **`.flat(i)`** | Checked logical flattened access at index `i`, following the default layout independently of physical storage. Throws `std::out_of_range` if `i` is out of range (when exceptions are enabled). |
-| **`.flat_unchecked(i)`** | Unchecked logical flattened access at index `i`, following the default layout independently of physical storage. |
+Return the arithmetic mean. For integral input the result is a floating-point
+type. Throws `std::runtime_error` for an empty array.
 
-View handles use shallow const semantics, like `std::mdspan` and `std::span`: a
-`const` view object can still modify the elements it references. Use a view
-with a `const` element type, such as the views obtained from a `const ndarray`,
-for read-only access.
+```cpp
+double average = A.mean();
+```
 
-### Error handling
+**See also:** [`.var()` / `.std()`](#var_std), [`.sum()`](#sum_prod).
 
-Invalid public API input is reported with exceptions: checked indexing,
-out-of-range indices, invalid slices or ranges, mask-size mismatches, and shape
-mismatches throw `std::out_of_range` or `std::invalid_argument`. Defining
-`NUMCXX_NO_DEBUG` disables internal assertions only; it does not disable input
-validation. With `NUMCXX_NO_EXCEPTIONS`, reported errors terminate through the
-configured failure handler instead.
+<a id="var_std"></a>
+### `.var()` and `.std()`
 
-<a id="slice-def"></a>
-### `slice`
+Return the population variance (`ddof = 0`) and standard deviation. For complex
+input the results are real-valued. Throws `std::runtime_error` for an empty
+array.
 
-- `slice` describes a range of elements in one dimension using `start`, `stop`, and `step`.
-- Slicing follows NumPy conventions: start is included, stop is excluded, negative indices count from the end, and a negative step selects elements in reverse order.
+```cpp
+double variance = A.var();
+double deviation = A.std();
+```
 
-- Forms:
-  - `slice()` - select the whole dimension.
-  - `slice(start, stop)` - select from `start` up to, but not including, `stop`.
-  - `slice(start, stop, step)` - select every `step`-th element from `start` up to, but not including `stop`.
+**See also:** [`.mean()`](#mean).
 
-- Common slices:
+<a id="argmin_argmax"></a>
+### `.argmin()` and `.argmax()`
 
-  | NumCxx | Equivalent notation | Meaning |
-  |---|---|---|
-  | `slice()` | `[:]` | all elements |
-  | `slice(1, 5)` | `[1:5]` | elements 1 through 4 |
-  | `slice(0, 10, 2)` | `[0:10:2]` | every second element |
-  | `slice(-3, {})` | `[-3:]` | the last three elements |
-  | `slice({}, 5)` | `[:5]` | from the beginning up to, but not including, element 5 |
-  | `slice(2, {})` | `[2:]` | from element 2 to the end |
-  | `slice({}, {}, 2)` | `[::2]` | every second element |
-  | `slice({}, {}, -1)` | `[::-1]` | all elements in reverse order |
+Return the first flat index attaining the minimum or maximum. The index is in
+logical `default_layout` order: C-order for row-major default, F-order for
+column-major default. Throws `std::runtime_error` on empty input.
 
-- Missing `start` and `stop` values are written as `{}` or `std::nullopt`.
+```cpp
+size_type i = A.argmin();
+size_type j = A.argmax();
+```
 
-<a id="gslice-view-def"></a>
-### Basic slicing
+**See also:** [`.min()` / `.max()`](#min_max),
+[`flat_unchecked()`](#element-access).
 
-- Slicing selects ranges and reduces dimensions using `()`, or equivalently by packaging the same selectors in `gslice(...)` and passing it to `[]`.
-- Each selector applies to one dimension:
-  - an integer selects one element and removes that dimension;
-  - a `slice` selects a range and retains that dimension;
-  - `full_extent` selects the whole dimension;
-  - a two-element pair-like value such as `std::array<int, 2>{1, 4}` selects the forward range `[1, 4)`;
-  - native `extent_slice` and `range_slice` select forward strided ranges.
-- Prefer `full_extent` over `slice()` in native-style code: both select the
-  whole dimension.
-- `slice` is the NumPy-style high-level selector: it supports negative bounds,
-  clamping and negative steps. Native selectors are forward-only and follow
-  strict `submdspan` semantics; they do not clamp or reverse. For example, a
-  `std::pair{1, 4}` matches `slice(1, 4)` only for a non-negative, in-bounds
-  forward range.
-- Trailing dimensions may be omitted and are selected in full.
-- If every dimension is indexed by an integer, the result is an element; see #element-access.
+<a id="any_all"></a>
+### `.any()` and `.all()`
 
-- Examples:
-<br><br>
+Return `bool` indicating whether any/all elements are nonzero. On empty input,
+`any()` is false and `all()` is true.
 
-      dmat A(4, 5);
+```cpp
+bool has_positive = (A > 0.0).any();
+bool all_positive = (A > 0.0).all();
+```
 
-      auto row  = A(1, full_extent);
-      auto rows = A(slice(1, 3), full_extent);
-      auto cols = A(full_extent, slice(0, 5, 2));
+**See also:** [mask indexing](#mask-indexing), [expressions](#expressions).
 
-<br><br>
+<a id="assignment"></a><a id="lifetime"></a>
+## Assignment, copies and lifetime
 
-- The same selections can be packaged with `gslice(...)`:
+`ndarray` owns its elements. `gslice_view`, `indirect_view`, and `mask_view` are
+non-owning views over that storage. Keep the owner alive and do not reallocate,
+move, or otherwise replace the owning storage while using a view that refers to
+it. Modifying an element through a view modifies the original array.
 
-      auto rows = A[gslice(slice(1, 3), full_extent)];
+Copying a view handle creates another handle to the same elements. Assigning to
+an existing view is element assignment, not rebinding:
 
-  which is equivalent to:
+```cpp
+dvec a = {1, 2, 3, 4};
+auto dst = a(slice{1, 4});
+auto src = a(slice{0, 3});
+dst = src; // writes into a; dst still refers to its original slice
+```
 
-      auto rows = A(slice(1, 3), full_extent);
+View assignment writes through to the referenced elements. The source is read
+before writing, so overlapping source/destination views and reversed source
+views are safe. Assignment from a scalar fills the selected elements. Assignment
+from an expression or another view requires matching shapes and throws
+`std::invalid_argument` on mismatch without writing.
 
-<a id="native-selectors"></a>
-### Native mdspan selectors
+<a id="eval"></a>
+### `.eval()`
 
-In addition to `slice`, NumCxx accepts the selector family supported by
-`submdspan`:
+Member function of `gslice_view`, `indirect_view`, and lazy value expressions.
 
-- scalar integer indices, including integral-constant-like values;
-- `full_extent`;
-- `numcxx::extent_slice<Offset, Extent, Stride>{offset, count, stride}`;
-- `numcxx::range_slice<First, Last, Stride>{first, last, stride}` for the
-  half-open, forward, strided range `[first, last)`;
-- pair-like types with `std::tuple_size == 2`: `std::pair`,
-  `std::array<T, 2>`, `std::tuple<T, U>`, and other tuple-like types
-  providing the standard tuple protocol.
+Materialize the view or expression as an owning array:
 
-`extent_slice` and `range_slice` are the native mdspan types re-exported in
-the `numcxx` namespace. Native selectors use strict forward semantics:
-negative range bounds, zero/negative strides, reversed ranges and
-out-of-bounds selections are rejected instead of being clamped. Native
-selectors compose with NumCxx views, including reversed views and indirect
-views, in the current view's logical coordinate system. NumCxx keeps only the
-forward selection as an `extent_slice` and stores reversal separately in the
-view metadata. Integral-constant-like values are accepted; an `extent_slice`
-preserves its static extent and stride types.
+```cpp
+dmat A = {{1, 2, 3}, {4, 5, 6}};
+auto view = A(slice{0, 2}, full_extent);
+dmat copy(view);              // owning copy by ndarray construction
+auto also_copy = view.eval(); // owning copy
+```
 
-NumCxx's scalar integer lookup still supports negative indices as a documented
-NumPy-style extension; native range selectors do not. `bool` is not accepted as
-a scalar index; boolean values remain reserved for mask and boolean-expression
-semantics.
+For `gslice_view` and `indirect_view`, the result of `.eval()` is
+`ndarray<value_type, extents_type, default_layout>`. It preserves the view's
+extents type, including static extents and mixed static/dynamic extents. The
+result owns independent storage. A `mask_view` is materialized by constructing
+an `ndarray` from it, as shown in [mask indexing](#mask-indexing).
 
-<a id="indirect-view-def"></a>
-### Fancy indexing
+**See also:** [`ndarray`](#ndarray), [lifetime and assignment](#assignment).
 
-- Fancy indexing selects elements using discrete indices, or combines discrete indices with basic slicing.
-- Use `indirect(...)` to specify the selection:
-  - an integer selects one element and removes that dimension;
-  - one or more index vectors select elements at the specified indices and retain those dimensions;
-  - a `slice` selects a range and retains that dimension;
-  - `full_extent` selects the whole dimension.
-- Native `submdspan` selectors, including `extent_slice`, `range_slice` and
-  two-element pair-like values, may also be mixed with index vectors.
-- Indices in an index vector are selected in the order given.
-- Multiple index vectors use outer indexing: every selected position on one axis
-  is combined with every selected position on the other indexed axes.
-- Missing trailing selectors default to `full_extent`. Indexing an indirect view
-  again composes the selection relative to that view's logical coordinates.
-- The selection can be passed directly to `()`, or packaged in `indirect(...)` and passed to `[]`.
-- A single `uvec` can also be passed directly to `[]`, as in `view[uvec{...}]`.
-  This works for both `ndarray` and `gslice_view` and returns an `indirect_view`.
-  Mixed indexed selections use `()` directly or `indirect(...)` with `[]`.
+<a id="layout"></a>
+## Memory layout and configuration
 
-<br><br>
+Each `ndarray` has a `LayoutPolicy`:
 
-- Examples:
-<br><br>
+- `layout_right`: row-major, with the last axis contiguous; the default;
+- `layout_left`: column-major, with the first axis contiguous.
 
-      dmat A(4, 5);
+The default is row-major. To build with column-major as `default_layout`, use
+the CMake option `-DNUMCXX_DEFAULT_LAYOUT_LEFT=ON`, or define
+`NUMCXX_DEFAULT_LAYOUT_LEFT` at compile time. Explicit layouts can always be
+requested in a template argument:
 
-      uvec indices = {0, 2};
+```cpp
+ndarray<double, dextents<2>, layout_left> L(3, 4);
+```
 
-      auto rows  = A(indices, full_extent);
-      auto cols  = A(full_extent, indices);
-      auto mixed = A(indices, slice(1, 4));
-      auto block = A(uvec{0, 2}, uvec{1, 3});
+`default_layout` is the alias used by `vec`, `mat`, `cube`, their typed aliases,
+and the logical `flat()` order. Layout affects physical storage, `data()`,
+iterators, and `data()`-based traversal. It does not change logical element
+indexing, nested initializer-list construction, or `flat()` order. For example,
+in a row-major build, `L.flat(0)` still means logical `(0, 0)` for an explicit
+`layout_left` array.
 
-<br><br>
+Both default layouts are first-class build configurations and are covered by
+the test suite.
 
-- The same selections can be packaged with `indirect(...)`:
-<br><br>
+**See also:** [`ndarray`](#ndarray), [aliases](#aliases),
+[array inspection](#inspection).
 
-      auto rows = A[indirect(indices, full_extent)];
+<a id="low-level"></a>
+## Low-level interop
 
-  which is equivalent to:
+- `ndarray` provides `data()`, `to_mdspan()`, `begin()`, `end()`,
+  `cbegin()`, `cend()`, and `stride(r)`.
+- `begin()/end()` iterate contiguous physical storage. For a default-layout
+  array this is the same order as `flat()`; for a non-default layout it is the
+  physical order.
+- Views have no `data()` or `to_mdspan()`. They provide `data_handle()` and
+  `stride(r)` for inspection, but for reversed or indirect views these low-level
+  handles do not by themselves describe every logical element. Use `view(i, ...)`,
+  `flat()`, or `eval()` for portable access.
+- `full_extent`, `extent_slice`, and `range_slice` are available in namespace
+  `numcxx` for interoperability with the `submdspan` selector model.
 
-      auto rows = A(indices, full_extent);
+<a id="errors"></a>
+## Errors and namespace
 
-- Multiple index vectors form a Cartesian product, so `block` has shape
-      `(2, 2)`. A later selection such as
-      `auto refined = block(uvec{1}, full_extent);` is relative to `block` and does
-      not change it.
+All public names are in `namespace numcxx`.
 
-<a id="mask-view-def"></a>
-### Mask indexing
+- Checked element access, out-of-range scalar indices, and out-of-range fancy
+  index vectors throw `std::out_of_range`.
+- Zero slice step, invalid native selectors/ranges, mask-size mismatches,
+  invalid initializer lists, expression construction with mismatched static
+  extents, and assignment shape mismatches throw `std::invalid_argument`.
+- Checked assignment validates shape before writing; a mismatch leaves the
+  destination unchanged.
+- `NUMCXX_NO_DEBUG` disables internal assertions only. Public input validation
+  and its exceptions remain active.
+- With `NUMCXX_NO_EXCEPTIONS`, reported errors terminate through NumCxx's failure
+  handler instead of throwing.
+- `flat_unchecked()`, rank-1 `A[i]`, and other explicitly unchecked operations
+  require valid in-range arguments.
 
-- Mask indexing selects elements for which a boolean mask is `true`.
-- Use `[mask]` to apply a boolean expression or boolean array to an array.
-- The mask must have the same number of elements as the array.
-- Selected elements are returned as a one-dimensional `mask_view`, in logical flattened order.
+**See also:** [`flat()`](#element-access), [`slice`](#slice),
+[mask indexing](#mask-indexing).
 
-<br><br>
+<a id="scope"></a>
+## Scope and compatibility notes
 
-- Examples:
-<br><br>
+NumCxx v0.1 is a dense numeric array library providing creation, element
+access, basic/fancy/mask indexing, element-wise expressions, and whole-array
+reductions. It does **not** provide linear algebra (inverse, determinant, norms,
+matrix multiplication), sparse arrays, random generation, printing/formatting,
+file I/O, or axis-based reductions.
 
-      dmat A(4, 5);
-
-      auto positive = A[A > 0.0];
-
-<br><br>
-
-- A boolean array can also be used as the mask:
-<br><br>
-
-      bmat mask(4, 5);
-      auto selected = A[mask];
+- `*` is always element-wise. `A * B` is not a matrix product.
+- `vec` is a general rank-1 array, not a separate column or row class.
+- Row-major is the default, unlike Armadillo's column-major default. The default
+  is selectable at build time; see [memory layout](#layout).
+- Older drafts sometimes used `at()` or `ix(...)`. Neither is a v0.1 API.
+  Use [`flat(i)`](#element-access) for checked logical linear access and
+  [`indirect(...)`](#fancy-indexing) for packaged fancy indexing.
+- The supported `mdspan`/`submdspan` selector vocabulary is described in
+  [basic slicing](#slicing) and [advanced selectors](#native-selectors).
