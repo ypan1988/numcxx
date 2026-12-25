@@ -15,6 +15,8 @@ NumCxx is a single-header library built on `mdspan`, `mdarray`, and
 `submdspan`, designed as a native C++ alternative for NumPy-style array
 programming.
 
+> NumCxx is in pre-v0.1 development and API review.
+
 ## Quick Start
 
 ```cpp
@@ -73,8 +75,8 @@ The v0.1 API includes:
 - Checked indexing and public input validation
 
 Axis-based reductions, broadcasting, matrix linear algebra, random generation,
-array creation helpers, formatted output, sparse arrays, and file I/O are not
-part of v0.1. Work on later releases is developed in `feature/*` branches.
+array creation helpers, and formatted output are not part of v0.1. Work on later
+releases is developed in `feature/*` branches.
 
 ## Building and Testing
 
