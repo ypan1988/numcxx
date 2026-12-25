@@ -1693,33 +1693,25 @@ public:
   // subset operations using N-dimensional slice specifiers.
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
   [[nodiscard]] auto operator()(Args&&... args) const {
-    return desc_.has_reversed_dim()
-               ? detail::indexing::make_gslice_view_padded_with_reverse_dims<Extents::rank()>(
-                     backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...)
-               : detail::indexing::make_gslice_view_padded<Extents::rank()>(backing_span(), std::forward<Args>(args)...);
+    return detail::indexing::make_gslice_view_padded_with_reverse_dims<Extents::rank()>(
+        backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...);
   }
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...>
   [[nodiscard]] auto operator()(Args&&... args) {
-    return desc_.has_reversed_dim()
-               ? detail::indexing::make_gslice_view_padded_with_reverse_dims<Extents::rank()>(
-                     backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...)
-               : detail::indexing::make_gslice_view_padded<Extents::rank()>(backing_span(), std::forward<Args>(args)...);
+    return detail::indexing::make_gslice_view_padded_with_reverse_dims<Extents::rank()>(
+        backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...);
   }
 
   // subset operations using discrete (indirect) indexing via indirect arguments or direct operator().
   template <class... Args> requires indirect_view_arguments<Extents::rank(), Args...>
   [[nodiscard]] auto operator()(Args&&... args) const {
-    return desc_.has_reversed_dim()
-               ? detail::indexing::make_indirect_view_padded_with_reverse_dims<Extents::rank()>(
-                     backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...)
-               : detail::indexing::make_indirect_view_padded<Extents::rank()>(backing_span(), std::forward<Args>(args)...);
+    return detail::indexing::make_indirect_view_padded_with_reverse_dims<Extents::rank()>(
+        backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...);
   }
   template <class... Args> requires indirect_view_arguments<Extents::rank(), Args...>
   [[nodiscard]] auto operator()(Args&&... args) {
-    return desc_.has_reversed_dim()
-               ? detail::indexing::make_indirect_view_padded_with_reverse_dims<Extents::rank()>(
-                     backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...)
-               : detail::indexing::make_indirect_view_padded<Extents::rank()>(backing_span(), std::forward<Args>(args)...);
+    return detail::indexing::make_indirect_view_padded_with_reverse_dims<Extents::rank()>(
+        backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...);
   }
 
   // subset operations with slice.
@@ -1982,16 +1974,9 @@ template <std::size_t N, class... Args> [[nodiscard]] constexpr auto pad_with_fu
 template <std::size_t Rank, typename MdSpan, typename... Args>
 [[nodiscard]]
 auto make_gslice_view_padded(MdSpan&& src, Args&&... args) {
-  if constexpr (sizeof...(Args) > Rank) {
-    static_assert(sizeof...(Args) <= Rank, "Number of arguments cannot exceed array rank");
-  } else {
-    auto padded_args = pad_with_full_extents<Rank - sizeof...(Args)>(std::forward<Args>(args)...);
-    return std::apply(
-        [&src](auto&&... indices) {
-          return make_gslice_view(std::forward<MdSpan>(src), std::forward<decltype(indices)>(indices)...);
-        },
-        std::move(padded_args));
-  }
+  const std::array<bool, Rank> no_reverse_dims{};
+  return make_gslice_view_padded_with_reverse_dims<Rank>(
+      std::forward<MdSpan>(src), no_reverse_dims, std::forward<Args>(args)...);
 }
 
 template <std::size_t Rank, typename MdSpan, std::size_t N, typename... Args>
@@ -2222,6 +2207,15 @@ inline std::vector<size_type> to_indices_vector(const uvec& arg) {
   return std::vector<size_type>(arg.data(), arg.data() + arg.size());
 }
 
+// Translate one logical index-array entry into the physical offset contribution of its axis.
+template <class AxisOffset>
+inline size_type make_indirect_offset(size_type index, size_type dim_len, bool src_reversed,
+                                      AxisOffset&& axis_offset) {
+  check_indirect_index(index, dim_len);
+  const size_type coordinate = src_reversed ? dim_len - 1 - index : index;
+  return axis_offset(coordinate);
+}
+
 template <class PaddedTuple, std::size_t... Is> constexpr size_type count_scalars_impl(std::index_sequence<Is...>) {
   return ((scalar_index<std::remove_cvref_t<std::tuple_element_t<Is, PaddedTuple>>> ? 1 : 0) + ... + 0);
 }
@@ -2275,21 +2269,21 @@ auto make_indirect_view_from_base(BaseView&& base_view,
   using extents_type = typename view_type::extents_type;
 
   NUMCXX_ASSERT(mappings.size() == ResultRank, "indirect mapping rank mismatch");
+  const auto& base_desc = view_factory::descriptor(base_view);
   std::array<size_type, ResultRank> view_extents{};
   std::array<size_type, ResultRank> axis_offsets{};
   std::array<size_type, ResultRank> strides{};
-  std::array<bool, ResultRank> reverse_dims = base_view.reverse_dims();
+  std::array<bool, ResultRank> reverse_dims = base_desc.reverse_dims();
   for (size_type r = 0; r < ResultRank; ++r) {
-    view_extents[r] = static_cast<size_type>(base_view.extent(r));
-    strides[r] = static_cast<size_type>(base_view.stride(r));
+    view_extents[r] = static_cast<size_type>(base_desc.extent(r));
+    strides[r] = base_desc.strides()[r];
     if (mappings[r]) {
       auto& indices = *mappings[r];
-      for (auto& index : indices) {
-        check_indirect_index(index, view_extents[r]);
-        if (reverse_dims[r])
-          index = view_extents[r] - 1 - index;
-        index *= strides[r];
-      }
+      for (auto& index : indices)
+        index = make_indirect_offset(index, view_extents[r], reverse_dims[r],
+                                     [&base_desc, r](size_type coordinate) {
+                                       return base_desc.axis_offset(r, coordinate);
+                                     });
       view_extents[r] = indices.size();
       reverse_dims[r] = false;
     }
@@ -2304,26 +2298,9 @@ auto make_indirect_view_from_base(BaseView&& base_view,
 template <std::size_t Rank, typename MdSpan, typename... Args>
 [[nodiscard]]
 auto make_indirect_view_padded(MdSpan&& src, Args&&... args) {
-  static_assert(sizeof...(Args) <= Rank, "Number of arguments cannot exceed array rank");
-
-  auto padded_args = pad_with_full_extents<Rank - sizeof...(Args)>(std::forward<Args>(args)...);
-
-  using PaddedTuple = decltype(padded_args);
-  constexpr size_type NumScalars = count_scalars<PaddedTuple>();
-  constexpr size_type ResultRank = Rank - NumScalars;
-  static_assert(ResultRank >= 1, "Result rank must be at least 1");
-
-  auto mappings = collect_index_mappings(padded_args, ResultRank,
-                                         std::make_index_sequence<std::tuple_size_v<PaddedTuple>>{});
-  auto replacement_args = make_replacement_args(padded_args);
-
-  auto base_view = std::apply(
-      [&src](auto&&... idxs) {
-        return make_gslice_view(std::forward<MdSpan>(src), std::forward<decltype(idxs)>(idxs)...);
-      },
-      replacement_args);
-
-  return make_indirect_view_from_base(std::move(base_view), std::move(mappings));
+  const std::array<bool, Rank> no_reverse_dims{};
+  return make_indirect_view_padded_with_reverse_dims<Rank>(
+      std::forward<MdSpan>(src), no_reverse_dims, std::forward<Args>(args)...);
 }
 
 template <std::size_t Rank, typename MdSpan, std::size_t N, typename... Args>
@@ -2390,11 +2367,11 @@ auto make_indirect_view_from_indirect_impl(View& source, const Tuple& args, std:
         auto& mapping = mappings[result_axis];
         mapping.emplace();
         mapping->reserve(indices.size());
-        for (auto index : indices) {
-          check_indirect_index(index, dim_len);
-          const size_type coordinate = src_reversed ? dim_len - 1 - index : index;
-          mapping->push_back(source_desc.axis_offset(Is, coordinate));
-        }
+        for (auto index : indices)
+          mapping->push_back(make_indirect_offset(index, dim_len, src_reversed,
+                                                   [&source_desc, axis = Is](size_type coordinate) {
+                                                     return source_desc.axis_offset(axis, coordinate);
+                                                   }));
         result_extents[result_axis] = indices.size();
       } else {
         const axis_selection selection = make_axis_selection(std::get<Is>(args), dim_len, src_reversed);
