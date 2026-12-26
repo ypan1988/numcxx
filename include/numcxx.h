@@ -1302,7 +1302,11 @@ public:
   ndarray &operator<<=(const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a <<= b; }, x); }
   ndarray &operator>>=(const value_type &x) { return apply_scalar_op([](value_type &a, value_type b) { a >>= b; }, x); }
 
-  template <value_expression Expr> ndarray &operator=  (const Expr &v) { return apply_expr_op([](value_type& a, value_type b) { a = b  ; }, v); }
+  template <value_expression Expr> ndarray &operator=  (const Expr &v) {
+    if constexpr (nc_is_array_object_v<Expr>)
+      return detail::assign_array_values(*this, v);
+    return apply_expr_op([](value_type& a, value_type b) { a = b  ; }, v);
+  }
   template <value_expression Expr> ndarray &operator+= (const Expr &v) { return apply_expr_op([](value_type& a, value_type b) { a += b ; }, v); }
   template <value_expression Expr> ndarray &operator-= (const Expr &v) { return apply_expr_op([](value_type& a, value_type b) { a -= b ; }, v); }
   template <value_expression Expr> ndarray &operator*= (const Expr &v) { return apply_expr_op([](value_type& a, value_type b) { a *= b ; }, v); }

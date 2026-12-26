@@ -272,3 +272,36 @@ TEST(ViewAssignmentTest, OverlappingMaskAssignmentsReadOriginalSource) {
   for (numcxx::size_type i = 0; i < v.size(); ++i)
     EXPECT_EQ(v(i), expected[i]);
 }
+
+TEST(NdarrayAssignmentTest, ReversedViewRhsReadsOriginalSource) {
+  numcxx::dvec a = {1, 2, 3, 4};
+  auto reversed = a(numcxx::slice{{}, {}, -1});
+
+  a = reversed;
+
+  const double expected[] = {4, 3, 2, 1};
+  for (numcxx::size_type i = 0; i < a.size(); ++i)
+    EXPECT_EQ(a(i), expected[i]);
+}
+
+TEST(NdarrayAssignmentTest, PermutedIndirectViewRhsReadsOriginalSource) {
+  numcxx::dvec a = {1, 2, 3, 4};
+  auto permuted = a[numcxx::uvec{1, 0, 3, 2}];
+
+  a = permuted;
+
+  const double expected[] = {2, 1, 4, 3};
+  for (numcxx::size_type i = 0; i < a.size(); ++i)
+    EXPECT_EQ(a(i), expected[i]);
+}
+
+TEST(NdarrayAssignmentTest, AliasedLazyExpressionIsSafeAfterExplicitEvaluation) {
+  numcxx::dvec a = {1, 2, 3, 4};
+  auto reversed = a(numcxx::slice{{}, {}, -1});
+
+  a = (a + 2.0 * reversed).eval();
+
+  const double expected[] = {9, 8, 7, 6};
+  for (numcxx::size_type i = 0; i < a.size(); ++i)
+    EXPECT_EQ(a(i), expected[i]);
+}
