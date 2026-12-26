@@ -1623,22 +1623,22 @@ public:
   // operator[] is unchecked and does not support negative indices.
   // without multidimensional subscripting (C++23), it is available only for rank == 1.
 #if defined(__cpp_multidimensional_subscript) && __cpp_multidimensional_subscript >= 202211L
-  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator[]  (Idxs&&... idxs) const noexcept                             { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
-  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]]       reference operator[]  (Idxs&&... idxs)       noexcept                   { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator[]  (Idxs&&... idxs) const noexcept                        { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator[]  (Idxs&&... idxs)       noexcept                        { return desc_.get_element_unchecked(std::forward<Idxs>(idxs)...); }
 #else
-  [[nodiscard]] reference operator[]     (size_type i) const noexcept requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
-  [[nodiscard]]       reference operator[]     (size_type i)       noexcept requires (rank() == 1)        { return desc_.get_element_unchecked(                          i); }
+                                                                           [[nodiscard]] reference operator[]  (size_type    i) const noexcept requires (rank() == 1) { return desc_.get_element_unchecked(                          i); }
+                                                                           [[nodiscard]] reference operator[]  (size_type    i)       noexcept requires (rank() == 1) { return desc_.get_element_unchecked(                          i); }
 #endif
   // operator() checks bounds and supports negative indices.
   template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator()  (Idxs&&... idxs) const { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
-  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]]       reference operator()  (Idxs&&... idxs)       { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
+  template <class... Idxs> requires elem_access_arguments<rank(), Idxs...> [[nodiscard]] reference operator()  (Idxs&&... idxs)       { desc_.check_indices(idxs...); return desc_.get_element          (std::forward<Idxs>(idxs)...); }
 
   // flattened element access in default_layout order, independent of physical storage layout.
   // flat_unchecked() is unchecked and does not support negative indices.
-  [[nodiscard]] reference flat_unchecked(   size_type i) const noexcept { return desc_.get_flat_unchecked(i); }
-  [[nodiscard]] reference flat_unchecked(   size_type i)           noexcept { return desc_.get_flat_unchecked(i); }
-  [[nodiscard]] reference flat                   (index_type i) const { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
-  [[nodiscard]] reference flat                   (index_type i)           { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat_unchecked( size_type i) const noexcept { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]] reference flat_unchecked( size_type i)       noexcept { return desc_.get_flat_unchecked(i); }
+  [[nodiscard]] reference flat          (index_type i) const          { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat          (index_type i)                { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
   // subset operations using N-dimensional slice specifiers.
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...> [[nodiscard]] auto operator()(Args&&... args) const { return detail::indexing::make_gslice_view_padded_with_reverse_dims<Extents::rank()>(backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...); }
