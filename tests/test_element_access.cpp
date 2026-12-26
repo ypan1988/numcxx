@@ -149,7 +149,7 @@ TEST(ElementAccess, CheckedLinearAccessUsesStandardizedOutOfRangeErrors) {
     (void)a.flat(a.size());
     FAIL() << "Expected ndarray::flat to throw";
   } catch (const std::out_of_range& e) {
-    EXPECT_STREQ(e.what(), "ndarray::flat: index 3 out of bounds for size 3");
+    EXPECT_STREQ(e.what(), "index 3 is out of bounds for size 3");
   }
 
   auto view = a(slice{0, 2});
@@ -157,7 +157,7 @@ TEST(ElementAccess, CheckedLinearAccessUsesStandardizedOutOfRangeErrors) {
     (void)view.flat(view.size());
     FAIL() << "Expected gslice_view::flat to throw";
   } catch (const std::out_of_range& e) {
-    EXPECT_STREQ(e.what(), "gslice_view::flat: index 2 out of bounds for size 2");
+    EXPECT_STREQ(e.what(), "index 2 is out of bounds for size 2");
   }
 }
 

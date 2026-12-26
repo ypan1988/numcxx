@@ -2,8 +2,22 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <span>
 #include <stdexcept>
+#include <string>
 #include <utility>
+
+namespace {
+template <class Exception, class Func> std::string error_message(Func&& func) {
+  try {
+    func();
+  } catch (const Exception& e) {
+    return e.what();
+  }
+  ADD_FAILURE() << "Expected exception was not thrown";
+  return {};
+}
+} // namespace
 
 #ifdef NUMCXX_NO_DEBUG
 TEST(ErrorHandlingTest, AssertDoesNothingInRelease) {
@@ -75,4 +89,59 @@ TEST(ErrorHandlingTest, InvalidNativeSelectorsThrow) {
 
   auto reversed = a(numcxx::slice{{}, {}, -1});
   EXPECT_THROW((void)reversed(extent_selector{0, 4, 2}), std::invalid_argument);
+}
+
+TEST(ErrorHandlingTest, NumPyStyleIndexAndSliceMessages) {
+  numcxx::dvec a = {1, 2, 3};
+
+  EXPECT_EQ(error_message<std::out_of_range>([&] { (void)a.flat(a.size()); }), "index 3 is out of bounds for size 3");
+  EXPECT_EQ(error_message<std::out_of_range>([&] { (void)a(3); }), "index 3 is out of bounds for axis 0 with size 3");
+  EXPECT_EQ(error_message<std::out_of_range>([&] { (void)a[numcxx::uvec{3}]; }),
+            "index 3 is out of bounds for axis 0 with size 3");
+  EXPECT_EQ(error_message<std::invalid_argument>([&] { (void)a(numcxx::slice{{}, {}, 0}); }),
+            "slice step cannot be zero");
+
+  numcxx::dmat m(2, 3);
+  EXPECT_EQ(error_message<std::out_of_range>([&] { (void)m(0, 3); }),
+            "index 3 is out of bounds for axis 1 with size 3");
+  EXPECT_EQ(error_message<std::out_of_range>([&] { (void)m(2, numcxx::full_extent); }),
+            "index 2 is out of bounds for axis 0 with size 2");
+  EXPECT_EQ(error_message<std::out_of_range>([&] { (void)m(numcxx::uvec{0}, numcxx::uvec{3}); }),
+            "index 3 is out of bounds for axis 1 with size 3");
+}
+
+TEST(ErrorHandlingTest, NumPyStyleShapeAndMaskMessages) {
+  numcxx::dmat lhs(2, 2);
+  numcxx::dmat rhs(3, 3);
+
+  EXPECT_EQ(error_message<std::invalid_argument>([&] { (void)(lhs + rhs); }),
+            "operands could not be broadcast together with shapes (2,2) (3,3)");
+  EXPECT_EQ(error_message<std::invalid_argument>([&] { lhs = rhs + rhs; }),
+            "could not broadcast input array from shape (3,3) into shape (2,2)");
+
+  numcxx::dvec values = {1, 2, 3};
+  auto short_view = values(numcxx::slice{0, 2});
+  auto short_mask = short_view > 1;
+  EXPECT_EQ(error_message<std::invalid_argument>([&] { (void)values[short_mask]; }),
+            "boolean index did not match indexed array: size is 3 but corresponding boolean size is 2");
+}
+
+TEST(ErrorHandlingTest, NumPyStyleNegativeDimensionAndEmptyReductionMessages) {
+  EXPECT_EQ(error_message<std::invalid_argument>([] {
+              numcxx::dvec v(-1);
+              (void)v;
+            }),
+            "negative dimensions are not allowed");
+
+  using mixed = numcxx::ndarray<int, numcxx::extents<2, std::dynamic_extent>>;
+  EXPECT_EQ(error_message<std::invalid_argument>([] {
+              mixed m(2, -1);
+              (void)m;
+            }),
+            "negative dimensions are not allowed");
+
+  numcxx::dvec empty;
+  EXPECT_EQ(error_message<std::runtime_error>([&] { (void)empty.mean(); }), "cannot compute mean of an empty array");
+  EXPECT_EQ(error_message<std::runtime_error>([&] { (void)empty.argmin(); }),
+            "attempt to get argmin of an empty array");
 }

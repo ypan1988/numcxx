@@ -855,9 +855,10 @@ All public names are in `namespace numcxx`.
 
 - Checked element access, out-of-range scalar indices, and out-of-range fancy
   index vectors throw `std::out_of_range`.
-- Zero slice step, invalid native selectors/ranges, mask-size mismatches,
-  invalid initializer lists, expression construction with mismatched static
-  extents, and assignment shape mismatches throw `std::invalid_argument`.
+- Zero slice step, negative runtime dimensions, invalid native selectors/ranges,
+  mask-size mismatches, invalid initializer lists, expression construction with
+  mismatched extents, and assignment shape mismatches throw
+  `std::invalid_argument`.
 - Checked assignment validates shape before writing; a mismatch leaves the
   destination unchanged.
 - `NUMCXX_NO_DEBUG` disables internal assertions only. Public input validation
@@ -866,6 +867,14 @@ All public names are in `namespace numcxx`.
   handler instead of throwing.
 - `flat_unchecked()`, rank-1 `A[i]`, and other explicitly unchecked operations
   require valid in-range arguments.
+
+The exception type is the stable contract; message wording is diagnostic text.
+Where NumPy has the same concept, NumCxx uses the same wording: for example
+`index 5 is out of bounds for axis 0 with size 3`,
+`index 5 is out of bounds for size 3` for flat indexing,
+`slice step cannot be zero`, `negative dimensions are not allowed`, and
+`operands could not be broadcast together with shapes (2,2) (3,3)` for
+non-matching expression shapes.
 
 **See also:** [`flat()`](#element-access), [`slice`](#slice),
 [mask indexing](#mask-indexing).

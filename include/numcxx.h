@@ -342,17 +342,45 @@ namespace detail {
 template <class Ex>
 concept static_extents = requires { Ex::rank_dynamic(); } && (Ex::rank_dynamic() == 0);
 
-template <class Lhs, class Rhs> void check_shape_match(const Lhs& lhs, const Rhs& rhs) {
+template <class Shape> std::string shape_to_string(const Shape& shape) {
+  using shape_type = std::remove_cvref_t<Shape>;
+  constexpr auto rank = shape_type::rank();
+  std::string result = "(";
+  for (typename shape_type::rank_type r = 0; r < rank; ++r) {
+    if (r != 0)
+      result += ",";
+    result += std::to_string(shape.extent(r));
+  }
+  if constexpr (rank == 1)
+    result += ",";
+  result += ")";
+  return result;
+}
+
+template <class Lhs, class Rhs> bool shapes_match(const Lhs& lhs, const Rhs& rhs) {
   using lhs_type = std::remove_cvref_t<Lhs>;
   using rhs_type = std::remove_cvref_t<Rhs>;
 
   if (lhs_type::rank() != rhs_type::rank())
-    NUMCXX_THROW(std::invalid_argument, "array operands must have identical shapes");
+    return false;
 
   for (typename lhs_type::rank_type r = 0; r < lhs_type::rank(); ++r) {
     if (lhs.extent(r) != rhs.extent(static_cast<typename rhs_type::rank_type>(r)))
-      NUMCXX_THROW(std::invalid_argument, "array operands must have identical shapes");
+      return false;
   }
+  return true;
+}
+
+template <class Lhs, class Rhs> void check_operand_shapes(const Lhs& lhs, const Rhs& rhs) {
+  if (!shapes_match(lhs, rhs))
+    NUMCXX_THROW(std::invalid_argument, "operands could not be broadcast together with shapes " + shape_to_string(lhs) +
+                                            " " + shape_to_string(rhs));
+}
+
+template <class Dst, class Src> void check_assignment_shape(const Dst& dst, const Src& src) {
+  if (!shapes_match(dst, src))
+    NUMCXX_THROW(std::invalid_argument, "could not broadcast input array from shape " + shape_to_string(src) +
+                                            " into shape " + shape_to_string(dst));
 }
 
 // Plain array/view assignment (`operator=`) is buffered, like NumPy, so
@@ -360,7 +388,7 @@ template <class Lhs, class Rhs> void check_shape_match(const Lhs& lhs, const Rhs
 // Compound assignments intentionally stay zero-overhead and require explicit
 // RHS evaluation when their operand mapping aliases the destination.
 template <class Dst, class Src> Dst& assign_array_values(Dst& dst, const Src& src) {
-  check_shape_match(dst, src);
+  check_assignment_shape(dst, src);
   using value_type = typename Dst::value_type;
   std::vector<value_type> values;
   values.reserve(src.size());
@@ -555,39 +583,49 @@ template <class... Args> indirect(Args &&...) -> indirect<std::remove_cvref_t<Ar
 namespace detail {
 namespace indexing {
 
-inline void check_index(index_type i, size_type size, const char* what) {
+template <class Index> std::string axis_index_error_message(Index idx, size_type axis, size_type dim_len) {
+  return "index " + std::to_string(idx) + " is out of bounds for axis " + std::to_string(axis) + " with size " +
+         std::to_string(dim_len);
+}
+
+inline void check_index(index_type i, size_type size) {
   const index_type n = static_cast<index_type>(size);
-  if (i < -n || i >= n) {
-    const std::string message =
-        std::string(what) + ": index " + std::to_string(i) + " out of bounds for size " + std::to_string(size);
-    NUMCXX_THROW(std::out_of_range, message);
-  }
+  if (i < -n || i >= n)
+    NUMCXX_THROW(std::out_of_range,
+                 "index " + std::to_string(i) + " is out of bounds for size " + std::to_string(size));
+}
+
+inline void check_axis_index(index_type idx, size_type axis, size_type dim_len) {
+  const index_type len = static_cast<index_type>(dim_len);
+  if (idx < -len || idx >= len)
+    NUMCXX_THROW(std::out_of_range, axis_index_error_message(idx, axis, dim_len));
+}
+
+inline void check_mask_size(size_type array_size, size_type mask_size) {
+  if (mask_size != array_size)
+    NUMCXX_THROW(std::invalid_argument, "boolean index did not match indexed array: size is " +
+                                            std::to_string(array_size) + " but corresponding boolean size is " +
+                                            std::to_string(mask_size));
 }
 
 template <class Extents, class... Idxs> constexpr void check_element_indices(const Extents& extents, Idxs&&... idxs) {
   const std::array<index_type, Extents::rank()> indices{static_cast<index_type>(idxs)...};
   for (size_type i = 0; i < Extents::rank(); ++i) {
-    const index_type dim_len = static_cast<index_type>(extents.extent(i));
     const index_type idx = indices[i];
-    if (idx < -dim_len || idx >= dim_len) {
-      const std::string message = "index " + std::to_string(idx) + " is out of bounds for axis " + std::to_string(i) +
-                                  " with size " + std::to_string(dim_len);
-      NUMCXX_THROW(std::out_of_range, message);
-    }
+    const index_type dim_len = static_cast<index_type>(extents.extent(i));
+    if (idx < -dim_len || idx >= dim_len)
+      NUMCXX_THROW(std::out_of_range, axis_index_error_message(idx, i, static_cast<size_type>(extents.extent(i))));
   }
 }
 
 inline void check_slice_step(const slice& s) {
   if (!s.is_valid())
-    NUMCXX_THROW(std::invalid_argument, "slice step must not be zero");
+    NUMCXX_THROW(std::invalid_argument, "slice step cannot be zero");
 }
 
-inline void check_indirect_index(size_type index, size_type dim_len) {
-  if (index >= dim_len) {
-    const std::string message =
-        "indirect_view index " + std::to_string(index) + " out of bounds for size " + std::to_string(dim_len);
-    NUMCXX_THROW(std::out_of_range, message);
-  }
+inline void check_indirect_index(size_type index, size_type axis, size_type dim_len) {
+  if (index >= dim_len)
+    NUMCXX_THROW(std::out_of_range, axis_index_error_message(index, axis, dim_len));
 }
 
 [[nodiscard]] constexpr size_type normalize_index(index_type idx, size_type dim_len, bool reversed = false) noexcept {
@@ -1027,7 +1065,7 @@ template <class Expr> reduction_mean_type_t<typename Expr::value_type> reduce_me
   using value_type = typename Expr::value_type;
   using result_type = reduction_mean_type_t<value_type>;
   if (expr.size() == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::mean(): cannot reduce an empty array");
+    NUMCXX_THROW(std::runtime_error, "cannot compute mean of an empty array");
   result_type total{};
   for (size_type i = 0; i < expr.size(); ++i)
     total += static_cast<result_type>(expr.flat_unchecked(i));
@@ -1039,7 +1077,7 @@ template <class Expr> reduction_real_type_t<typename Expr::value_type> reduce_va
   using mean_type = reduction_mean_type_t<value_type>;
   using result_type = reduction_real_type_t<value_type>;
   if (expr.size() == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::var(): cannot reduce an empty array");
+    NUMCXX_THROW(std::runtime_error, "cannot compute variance of an empty array");
   const mean_type average = reduce_mean(expr);
   result_type total{};
   for (size_type i = 0; i < expr.size(); ++i) {
@@ -1052,7 +1090,7 @@ template <class Expr> reduction_real_type_t<typename Expr::value_type> reduce_va
 
 template <class Expr> reduction_real_type_t<typename Expr::value_type> reduce_std(const Expr& expr) {
   if (expr.size() == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::std(): cannot reduce an empty array");
+    NUMCXX_THROW(std::runtime_error, "cannot compute standard deviation of an empty array");
   return std::sqrt(reduce_var(expr));
 }
 
@@ -1091,7 +1129,7 @@ template <class Expr> bool reduce_all(const Expr& expr) {
 template <class Expr> typename Expr::size_type reduce_argmin(const Expr& expr) {
   using size_type = typename Expr::size_type;
   if (expr.size() == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::argmin(): cannot reduce an empty array");
+    NUMCXX_THROW(std::runtime_error, "attempt to get argmin of an empty array");
   size_type result = 0;
   for (size_type i = 1; i < expr.size(); ++i)
     if (reduction_less(expr.flat_unchecked(i), expr.flat_unchecked(result)))
@@ -1102,7 +1140,7 @@ template <class Expr> typename Expr::size_type reduce_argmin(const Expr& expr) {
 template <class Expr> typename Expr::size_type reduce_argmax(const Expr& expr) {
   using size_type = typename Expr::size_type;
   if (expr.size() == 0)
-    NUMCXX_THROW(std::runtime_error, "ndarray::argmax(): cannot reduce an empty array");
+    NUMCXX_THROW(std::runtime_error, "attempt to get argmax of an empty array");
   size_type result = 0;
   for (size_type i = 1; i < expr.size(); ++i)
     if (reduction_less(expr.flat_unchecked(result), expr.flat_unchecked(i)))
@@ -1142,6 +1180,21 @@ template <std::size_t Rank, typename MdSpan, std::size_t N, typename... Args>
 [[nodiscard]] auto make_indirect_view_padded_with_reverse_dims(MdSpan&&, const std::array<bool, N>&, Args&&...);
 template <size_type Rank, class View, class... Args> auto make_indirect_view_from_indirect(View&, Args&&...);
 } // namespace indexing
+} // namespace detail
+
+namespace detail {
+template <class Extent> constexpr bool is_negative_extent(Extent value) noexcept {
+  if constexpr (std::is_signed_v<Extent>)
+    return value < 0;
+  else
+    return false;
+}
+
+template <class Extents, class... SizeTypes> constexpr Extents checked_extents(SizeTypes... dyn_exts) {
+  if ((is_negative_extent(dyn_exts) || ... || false))
+    NUMCXX_THROW(std::invalid_argument, "negative dimensions are not allowed");
+  return Extents(dyn_exts...);
+}
 } // namespace detail
 
 // clang-format off
@@ -1195,7 +1248,7 @@ public:
   constexpr ndarray() = default;
   constexpr ndarray(const ndarray &v) = default;
   constexpr ndarray(ndarray &&v) noexcept = default;
-  template <class... SizeTypes> explicit constexpr ndarray(SizeTypes... dyn_exts) : elem_(Extents(dyn_exts...)) {}
+  template <class... SizeTypes> explicit constexpr ndarray(SizeTypes... dyn_exts) : elem_(detail::checked_extents<Extents>(dyn_exts...)) {}
   template <value_expression Expr>
     requires (!std::same_as<std::remove_cvref_t<Expr>,
                             ndarray<ElementType, Extents, LayoutPolicy>> &&
@@ -1250,8 +1303,8 @@ public:
     }
   }
   // flat() checks bounds and supports negative indices.
-  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size(), "ndarray::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))  ; }
-  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size(), "ndarray::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size()))  ; }
+  [[nodiscard]] const_reference flat          (index_type i) const { detail::indexing::check_index(i, size()); return flat_unchecked(detail::indexing::normalize_index(i, size()))  ; }
+  [[nodiscard]]       reference flat          (index_type i)       { detail::indexing::check_index(i, size()); return flat_unchecked(detail::indexing::normalize_index(i, size()))  ; }
 
   // basic slicing using a NumCxx slice, a scalar index, or a native submdspan selector.
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...> [[nodiscard]] auto operator()(Args&&... args) const { return detail::indexing::make_gslice_view_padded<Extents::rank()>(to_mdspan(), std::forward<Args>(args)...); }
@@ -1271,15 +1324,13 @@ public:
 
   // mask indexing using a boolean expression.
   template <boolean_expression BoolExpr> [[nodiscard]] mask_view<const element_type> operator[](BoolExpr &&expr) const {
-    if (expr.size() != size())
-    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    detail::indexing::check_mask_size(size(), expr.size());
     const auto span = to_mdspan();
     auto offsets = resolve_mask_offsets(span, expr);
     return mask_view<const element_type>(span, std::move(offsets));
   }
   template <boolean_expression BoolExpr> [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr)       {
-    if (expr.size() != size())
-    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    detail::indexing::check_mask_size(size(), expr.size());
     const auto span = to_mdspan();
     auto offsets = resolve_mask_offsets(span, expr);
     return mask_view<      element_type>(span, std::move(offsets));
@@ -1423,7 +1474,7 @@ private:
   }
 
   template <class Op, class Expr> ndarray& apply_expr_op(Op&& op, const Expr& expr) {
-    detail::check_shape_match(*this, expr);
+    detail::check_assignment_shape(*this, expr);
     const size_type n = size();
     if constexpr (is_flat_contiguous()) {
       auto* dst = data();
@@ -1442,9 +1493,7 @@ private:
   static mdarray_type make_expression_storage(const Expr& expr, std::index_sequence<Is...>) {
     if constexpr (detail::static_extents<extents_type>) {
       mdarray_type storage(extents_type{});
-      for (rank_type r = 0; r < extents_type::rank(); ++r)
-        if (expr.extent(r) != storage.extent(r))
-          NUMCXX_THROW(std::invalid_argument, "expression shape does not match static extents");
+      detail::check_assignment_shape(storage, expr);
       return storage;
     } else {
       return mdarray_type(
@@ -1478,7 +1527,7 @@ template <std::size_t N, typename I, typename List> void add_extents(I& first, c
     *first++ = list.size();
   } else {
     if (list.size() == 0)
-      NUMCXX_THROW(std::invalid_argument, "empty initializer list");
+      NUMCXX_THROW(std::invalid_argument, "empty initializer list is not allowed");
     if (!check_non_jagged<N>(list))
       NUMCXX_THROW(std::invalid_argument, "initializer list is jagged");
     *first++ = list.size(); // store this size (extent)
@@ -1531,7 +1580,7 @@ template <class Array, class List> void copy_nested_list(Array& array, const Lis
 template <class Tp, class Ex, class Lp>
 ndarray<Tp, Ex, Lp>::ndarray(detail::nested_initializer_list_t<element_type, extents_type::rank()> list) {
   if (list.size() == 0)
-    NUMCXX_THROW(std::invalid_argument, "empty initializer list not allowed");
+    NUMCXX_THROW(std::invalid_argument, "empty initializer list is not allowed");
 
   constexpr std::size_t Rank = extents_type::rank();
   auto derived = detail::derive_extents<Rank>(list);
@@ -1556,7 +1605,7 @@ template <class Tp, class Ex, class Lp>
 ndarray<Tp, Ex, Lp>&
 ndarray<Tp, Ex, Lp>::operator=(detail::nested_initializer_list_t<value_type, extents_type::rank()> list) {
   if (list.size() == 0)
-    NUMCXX_THROW(std::invalid_argument, "empty initializer list not allowed");
+    NUMCXX_THROW(std::invalid_argument, "empty initializer list is not allowed");
 
   constexpr std::size_t Rank = extents_type::rank();
   auto derived = detail::derive_extents<Rank>(list);
@@ -1639,8 +1688,8 @@ public:
   // flat_unchecked() is unchecked and does not support negative indices.
   [[nodiscard]] reference flat_unchecked( size_type i) const noexcept { return desc_.get_flat_unchecked(i); }
   [[nodiscard]] reference flat_unchecked( size_type i)       noexcept { return desc_.get_flat_unchecked(i); }
-  [[nodiscard]] reference flat          (index_type i) const          { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
-  [[nodiscard]] reference flat          (index_type i)                { detail::indexing::check_index(i, size(), "gslice_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat          (index_type i) const          { detail::indexing::check_index(i, size()); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat          (index_type i)                { detail::indexing::check_index(i, size()); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
   // subset operations using N-dimensional slice specifiers.
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...> [[nodiscard]] auto operator()(Args&&... args) const { return detail::indexing::make_gslice_view_padded_with_reverse_dims<Extents::rank()>(backing_span(), desc_.reverse_dims(), std::forward<Args>(args)...); }
@@ -1666,13 +1715,11 @@ public:
 
   // subset operations with boolean mask.
   template <boolean_expression BoolExpr> [[nodiscard]] mask_view<element_type> operator[](BoolExpr &&expr) const {
-    if (expr.size() != size())
-    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    detail::indexing::check_mask_size(size(), expr.size());
     return mask_view<element_type>(backing_span(), resolve_mask_offsets(expr));
   }
   template <boolean_expression BoolExpr> [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr)       {
-    if (expr.size() != size())
-    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    detail::indexing::check_mask_size(size(), expr.size());
     return mask_view<      element_type>(backing_span(), resolve_mask_offsets(expr));
   }
 
@@ -1754,7 +1801,7 @@ private:
   }
 
   template <class Op, class Expr> gslice_view& apply_expr_op(Op&& op, const Expr& expr) {
-    detail::check_shape_match(*this, expr);
+    detail::check_assignment_shape(*this, expr);
     for (size_type i = 0; i < size(); ++i)
       op(flat_unchecked(i), expr.flat_unchecked(i));
     return *this;
@@ -1767,18 +1814,18 @@ private:
 namespace detail {
 namespace indexing {
 // Convert a scalar index to a submdspan index argument.
-inline size_type to_submdspan_arg(index_type idx, size_type dim_len, bool& is_index, bool& reversed,
+inline size_type to_submdspan_arg(index_type idx, size_type axis, size_type dim_len, bool& is_index, bool& reversed,
                                   bool src_reversed = false) {
   is_index = true;
   reversed = false;
-  check_index(idx, dim_len, "scalar index");
+  check_axis_index(idx, axis, dim_len);
   return normalize_index(idx, dim_len, src_reversed);
 }
 
 // Preserve the static extent and stride types carried by a native extent_slice.
 template <class Offset, class Extent, class Stride>
-auto to_submdspan_arg(const ::numcxx::extent_slice<Offset, Extent, Stride>& arg, size_type dim_len, bool& is_index,
-                      bool& reversed, bool src_reversed = false) {
+auto to_submdspan_arg(const ::numcxx::extent_slice<Offset, Extent, Stride>& arg, size_type, size_type dim_len,
+                      bool& is_index, bool& reversed, bool src_reversed = false) {
   is_index = false;
   const axis_selection selection = make_axis_selection(arg, dim_len, src_reversed);
   reversed = selection.reversed;
@@ -1791,7 +1838,8 @@ auto to_submdspan_arg(const ::numcxx::extent_slice<Offset, Extent, Stride>& arg,
 // Reversed selections are represented by a forward extent_slice plus NumCxx reverse metadata.
 template <class Arg>
   requires(slice_specifier<Arg> && !scalar_index<Arg>)
-auto to_submdspan_arg(const Arg& arg, size_type dim_len, bool& is_index, bool& reversed, bool src_reversed = false) {
+auto to_submdspan_arg(const Arg& arg, size_type, size_type dim_len, bool& is_index, bool& reversed,
+                      bool src_reversed = false) {
   is_index = false;
   const axis_selection selection = make_axis_selection(arg, dim_len, src_reversed);
   reversed = selection.reversed;
@@ -1813,7 +1861,7 @@ auto make_submdspan_impl(MdSpan&& src, const std::array<bool, N>& src_reverse_di
 
   auto helper = [&]<std::size_t... Is>(std::index_sequence<Is...>) {
     const std::array<size_type, N> dims = {static_cast<size_type>(src.extent(Is))...};
-    return detail::submdspan(std::forward<MdSpan>(src), to_submdspan_arg(args, dims[Is], is_index_arr[Is],
+    return detail::submdspan(std::forward<MdSpan>(src), to_submdspan_arg(args, Is, dims[Is], is_index_arr[Is],
                                                                          reversed_arr[Is], src_reverse_dims[Is])...);
   };
   auto sub = helper(std::index_sequence_for<Args...>{});
@@ -1966,8 +2014,8 @@ public:
   // flat_unchecked() is unchecked and does not support negative indices.
   [[nodiscard]] reference flat_unchecked(   size_type i) const noexcept { return desc_.get_flat_unchecked(i); }
   [[nodiscard]] reference flat_unchecked(   size_type i)           noexcept { return desc_.get_flat_unchecked(i); }
-  [[nodiscard]] reference flat                   (index_type i) const { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
-  [[nodiscard]] reference flat                   (index_type i)           { detail::indexing::check_index(i, size(), "indirect_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat                   (index_type i) const { detail::indexing::check_index(i, size()); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat                   (index_type i)           { detail::indexing::check_index(i, size()); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
   // subset operations using N-dimensional slice specifiers.
   template <class... Args> requires gslice_view_arguments<Extents::rank(), Args...> [[nodiscard]] auto operator()(Args&&... args) const { return detail::indexing::make_indirect_view_from_indirect<Extents::rank()>(*this, std::forward<Args>(args)...); }
@@ -1993,13 +2041,11 @@ public:
 
   // subset operations with boolean mask.
   template <boolean_expression BoolExpr> [[nodiscard]] mask_view<element_type> operator[](BoolExpr &&expr) const {
-    if (expr.size() != size())
-    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    detail::indexing::check_mask_size(size(), expr.size());
     return mask_view<element_type>(backing_span(), resolve_mask_offsets(expr));
   }
   template <boolean_expression BoolExpr> [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr)       {
-    if (expr.size() != size())
-    NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    detail::indexing::check_mask_size(size(), expr.size());
     return mask_view<      element_type>(backing_span(), resolve_mask_offsets(expr));
   }
 
@@ -2081,7 +2127,7 @@ private:
   }
 
   template <class Op, class Expr> indirect_view& apply_expr_op(Op&& op, const Expr& expr) {
-    detail::check_shape_match(*this, expr);
+    detail::check_assignment_shape(*this, expr);
     for (size_type i = 0; i < size(); ++i)
       op(flat_unchecked(i), expr.flat_unchecked(i));
     return *this;
@@ -2103,8 +2149,9 @@ inline std::vector<size_type> to_indices_vector(const uvec& arg) {
 
 // Translate one logical index-array entry into the physical offset contribution of its axis.
 template <class AxisOffset>
-inline size_type make_indirect_offset(size_type index, size_type dim_len, bool src_reversed, AxisOffset&& axis_offset) {
-  check_indirect_index(index, dim_len);
+inline size_type make_indirect_offset(size_type index, size_type axis, size_type dim_len, bool src_reversed,
+                                      AxisOffset&& axis_offset) {
+  check_indirect_index(index, axis, dim_len);
   const size_type coordinate = src_reversed ? dim_len - 1 - index : index;
   return axis_offset(coordinate);
 }
@@ -2152,9 +2199,11 @@ auto collect_index_mappings(const Tuple& args, size_type result_rank, std::index
   return mappings;
 }
 
-template <class BaseView> auto make_indirect_view_from_base(BaseView&& base_view, indirect_index_mappings mappings) {
+template <class BaseView, std::size_t ResultRank>
+auto make_indirect_view_from_base(BaseView&& base_view, indirect_index_mappings mappings,
+                                  const std::array<size_type, ResultRank>& source_axes) {
   using base_view_type = std::decay_t<BaseView>;
-  constexpr size_type ResultRank = base_view_type::rank();
+  static_assert(base_view_type::rank() == ResultRank);
 
   using element_type = typename base_view_type::element_type;
   using view_type = indirect_view<element_type, ::numcxx::dextents<ResultRank>, default_layout>;
@@ -2172,9 +2221,9 @@ template <class BaseView> auto make_indirect_view_from_base(BaseView&& base_view
     if (mappings[r]) {
       auto& indices = *mappings[r];
       for (auto& index : indices)
-        index = make_indirect_offset(index, view_extents[r], reverse_dims[r], [&base_desc, r](size_type coordinate) {
-          return base_desc.axis_offset(r, coordinate);
-        });
+        index = make_indirect_offset(
+            index, source_axes[r], view_extents[r], reverse_dims[r],
+            [&base_desc, r](size_type coordinate) { return base_desc.axis_offset(r, coordinate); });
       view_extents[r] = indices.size();
       reverse_dims[r] = false;
     }
@@ -2210,6 +2259,17 @@ auto make_indirect_view_padded_with_reverse_dims(MdSpan&& src, const std::array<
 
   auto mappings =
       collect_index_mappings(padded_args, ResultRank, std::make_index_sequence<std::tuple_size_v<PaddedTuple>>{});
+  std::array<size_type, ResultRank> source_axes{};
+  [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    size_type result_axis = 0;
+    (
+        [&] {
+          using argument_type = std::remove_cvref_t<std::tuple_element_t<Is, PaddedTuple>>;
+          if constexpr (!scalar_index<argument_type>)
+            source_axes[result_axis++] = static_cast<size_type>(Is);
+        }(),
+        ...);
+  }(std::make_index_sequence<std::tuple_size_v<PaddedTuple>>{});
   auto replacement_args = make_replacement_args(padded_args);
 
   auto base_view = std::apply(
@@ -2219,7 +2279,7 @@ auto make_indirect_view_padded_with_reverse_dims(MdSpan&& src, const std::array<
       },
       replacement_args);
 
-  return make_indirect_view_from_base(std::move(base_view), std::move(mappings));
+  return make_indirect_view_from_base(std::move(base_view), std::move(mappings), source_axes);
 }
 
 template <class View, class Tuple, std::size_t... Is>
@@ -2250,7 +2310,7 @@ auto make_indirect_view_from_indirect_impl(View& source, const Tuple& args, std:
 
         if constexpr (scalar_index<argument_type>) {
           const index_type idx = static_cast<index_type>(std::get<Is>(args));
-          check_index(idx, dim_len, "scalar index");
+          check_axis_index(idx, Is, dim_len);
           const size_type coordinate = normalize_index(idx, dim_len, src_reversed);
           base_offset += source_desc.axis_offset(Is, coordinate);
         } else {
@@ -2260,10 +2320,10 @@ auto make_indirect_view_from_indirect_impl(View& source, const Tuple& args, std:
             mapping.emplace();
             mapping->reserve(indices.size());
             for (auto index : indices)
-              mapping->push_back(
-                  make_indirect_offset(index, dim_len, src_reversed, [&source_desc, axis = Is](size_type coordinate) {
-                    return source_desc.axis_offset(axis, coordinate);
-                  }));
+              mapping->push_back(make_indirect_offset(index, Is, dim_len, src_reversed,
+                                                      [&source_desc, axis = Is](size_type coordinate) {
+                                                        return source_desc.axis_offset(axis, coordinate);
+                                                      }));
             result_extents[result_axis] = indices.size();
           } else {
             const axis_selection selection = make_axis_selection(std::get<Is>(args), dim_len, src_reversed);
@@ -2354,18 +2414,16 @@ public:
   // flattened element access in default_layout order.
   [[nodiscard]] reference flat_unchecked(   size_type i) const noexcept { return desc_.get_flat_unchecked(i); }
   [[nodiscard]] reference flat_unchecked(   size_type i)           noexcept { return desc_.get_flat_unchecked(i); }
-  [[nodiscard]] reference flat                   (index_type i) const { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
-  [[nodiscard]] reference flat                   (index_type i)           { detail::indexing::check_index(i, size(), "mask_view::flat"); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat                   (index_type i) const { detail::indexing::check_index(i, size()); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
+  [[nodiscard]] reference flat                   (index_type i)           { detail::indexing::check_index(i, size()); return flat_unchecked(detail::indexing::normalize_index(i, size())); }
 
   // subset operations with boolean mask.
   template <boolean_expression BoolExpr> [[nodiscard]] mask_view<element_type> operator[](BoolExpr &&expr) const {
-    if (expr.size() != size())
-      NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    detail::indexing::check_mask_size(size(), expr.size());
     return mask_view<element_type>(backing_span(), resolve_mask_offsets(expr));
   }
   template <boolean_expression BoolExpr> [[nodiscard]] mask_view<      element_type> operator[](BoolExpr &&expr) {
-    if (expr.size() != size())
-      NUMCXX_THROW(std::invalid_argument, "mask size must match array size");
+    detail::indexing::check_mask_size(size(), expr.size());
     return mask_view<      element_type>(backing_span(), resolve_mask_offsets(expr));
   }
 
@@ -2458,7 +2516,7 @@ private:
   }
 
   template <class Op, class Expr> mask_view& apply_expr_op(Op&& op, const Expr& expr) {
-    detail::check_shape_match(*this, expr);
+    detail::check_assignment_shape(*this, expr);
     for (size_type i = 0; i < size(); ++i)
       op(flat_unchecked(i), expr.flat_unchecked(i));
     return *this;
@@ -2507,7 +2565,7 @@ public:
   explicit nc_val_expr(const RmExpr& e) : expr_(e) {}
 
   [[nodiscard]] value_type flat(size_type i) const {
-    detail::indexing::check_index(i, size(), "nc_val_expr::flat");
+    detail::indexing::check_index(i, size());
     return flat_unchecked(i);
   }
   // Internal API (not stable): unchecked flat access; requires i < size().
@@ -2674,7 +2732,7 @@ template <class Op, class A0, class A1> struct nc_binary_op {
 
   nc_binary_op(const Op& op, const A0& a0, const A1& a1) : op_(op), a0_(a0), a1_(a1) {
     if constexpr (nc_has_extents_v<RmA0> && nc_has_extents_v<RmA1>)
-      detail::check_shape_match(a0, a1);
+      detail::check_operand_shapes(a0, a1);
   }
 
   [[nodiscard]] value_type flat(size_type i) const { return flat_unchecked(i); }
