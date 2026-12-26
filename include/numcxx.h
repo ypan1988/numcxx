@@ -355,8 +355,10 @@ template <class Lhs, class Rhs> void check_shape_match(const Lhs& lhs, const Rhs
   }
 }
 
-// Direct array/view assignment is buffered, like NumPy, so overlapping views
-// and views with different coordinate mappings remain correct.
+// Plain array/view assignment (`operator=`) is buffered, like NumPy, so
+// overlapping views with different coordinate mappings remain correct.
+// Compound assignments intentionally stay zero-overhead and require explicit
+// RHS evaluation when their operand mapping aliases the destination.
 template <class Dst, class Src> Dst& assign_array_values(Dst& dst, const Src& src) {
   check_shape_match(dst, src);
   using value_type = typename Dst::value_type;

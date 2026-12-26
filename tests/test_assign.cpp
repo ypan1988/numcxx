@@ -305,3 +305,13 @@ TEST(NdarrayAssignmentTest, AliasedLazyExpressionIsSafeAfterExplicitEvaluation) 
   for (numcxx::size_type i = 0; i < a.size(); ++i)
     EXPECT_EQ(a(i), expected[i]);
 }
+
+TEST(NdarrayAssignmentTest, CompoundAssignmentFromAliasedViewUsesExplicitEvaluation) {
+  numcxx::dvec a = {1, 2, 3, 4};
+  auto reversed = a(numcxx::slice{{}, {}, -1});
+
+  a += reversed.eval();
+
+  for (numcxx::size_type i = 0; i < a.size(); ++i)
+    EXPECT_EQ(a(i), 5.0);
+}

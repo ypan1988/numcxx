@@ -562,8 +562,13 @@ An expression can construct an `ndarray`; for compile-time extents the shape is
 checked. Assigning an expression to an already sized `ndarray` requires exact
 shape match and leaves the destination unchanged on mismatch.
 
-Compound assignments are available for scalar and expression operands:
-`=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=`.
+Assignment operators are available for scalar and expression operands:
+`=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=`. The
+buffered overlapping-assignment behavior described below applies only to the
+plain assignment operator `=` with an array or view object on the right.
+Compound assignments are evaluated element-wise in logical order; an aliased
+right-hand side must be evaluated explicitly when it visits other destination
+positions (see [aliasing and explicit evaluation](#aliasing)).
 
 <a id="aliasing"></a>
 ### Aliasing and explicit evaluation
@@ -590,11 +595,28 @@ an owning temporary before any destination element is written. An equivalent
 form is to store the expression in an owning `ndarray` first and then assign
 that array to the view.
 
-Direct assignment from an array or view object is different: the implementation
-buffers the source values before writing, so overlapping and reversed
-source/destination views are safe in that form. The explicit-evaluation rule is
-for a lazy **expression** whose operands alias the destination in a different
-coordinate order.
+Plain assignment (`=`) from an array or view object is different: the
+implementation buffers the source values before writing, so overlapping and
+reversed source/destination views are safe in that form. This is a deliberate
+exception for `operator=`, not general alias detection. It does not apply to
+compound assignments.
+
+Compound assignments (`+=`, `-=`, etc.) update elements in logical order. They
+are safe when the right-hand side is a scalar, does not touch the destination,
+or only reads the same element it writes. If a compound assignment reads the
+destination through a different coordinate order, evaluate the right-hand side
+first:
+
+```cpp
+dvec b = {1, 2, 3, 4};
+auto rev = b(slice{{}, {}, -1});
+
+b += rev.eval(); // safe; b becomes {5, 5, 5, 5}
+```
+
+The explicit-evaluation rule follows the same direction as Eigen's documented
+aliasing policy and `std::valarray`'s aliasing restriction; it avoids hidden
+temporaries in the normal non-aliasing case.
 
 An `indirect_view` may also refer to the same underlying element through several
 logical positions (a repeated index). Assignments process logical positions in
