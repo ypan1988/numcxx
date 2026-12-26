@@ -119,6 +119,12 @@ TEST(ErrorHandlingTest, NumPyStyleShapeAndMaskMessages) {
   EXPECT_EQ(error_message<std::invalid_argument>([&] { lhs = rhs + rhs; }),
             "could not broadcast input array from shape (3,3) into shape (2,2)");
 
+  numcxx::dvec short_vector(2);
+  EXPECT_EQ(error_message<std::invalid_argument>([&] { (void)(short_vector + rhs); }),
+            "operands could not be broadcast together with shapes (2,) (3,3)");
+  EXPECT_EQ(error_message<std::invalid_argument>([&] { short_vector = rhs + rhs; }),
+            "could not broadcast input array from shape (3,3) into shape (2,)");
+
   numcxx::dvec values = {1, 2, 3};
   auto short_view = values(numcxx::slice{0, 2});
   auto short_mask = short_view > 1;

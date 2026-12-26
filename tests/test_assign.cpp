@@ -1,6 +1,7 @@
 
 #include "numcxx.h"
 #include <gtest/gtest.h>
+#include <type_traits>
 #include <utility>
 
 TEST(NdarrayAssignmentTest, DynamicToDynamic) {
@@ -314,4 +315,78 @@ TEST(NdarrayAssignmentTest, CompoundAssignmentFromAliasedViewUsesExplicitEvaluat
 
   for (numcxx::size_type i = 0; i < a.size(); ++i)
     EXPECT_EQ(a(i), 5.0);
+}
+
+TEST(NdarrayAssignmentTest, AssignsFromViewAcrossLayoutAndElementType) {
+  using other_layout = std::conditional_t<std::same_as<numcxx::default_layout, numcxx::layout_left>,
+                                          numcxx::layout_right, numcxx::layout_left>;
+  using source_type = numcxx::ndarray<int, numcxx::dextents<2>, other_layout>;
+
+  source_type source(2, 3);
+  for (numcxx::size_type i = 0; i < 2; ++i)
+    for (numcxx::size_type j = 0; j < 3; ++j)
+      source(i, j) = static_cast<int>(10 * i + j);
+
+  auto view = source(numcxx::full_extent, numcxx::full_extent);
+  numcxx::dmat target(2, 3);
+  target = view;
+
+  for (numcxx::size_type i = 0; i < 2; ++i)
+    for (numcxx::size_type j = 0; j < 3; ++j)
+      EXPECT_EQ(target(i, j), static_cast<double>(10 * i + j));
+
+  target(0, 0) = 99.0;
+  EXPECT_EQ(source(0, 0), 0);
+}
+
+TEST(NdarrayAssignmentTest, AssignsFromMaskViewWithoutAliasingSource) {
+  numcxx::dvec source = {1, 2, 3, 4, 5};
+  auto selected = source[source > 3];
+  numcxx::dvec target(2);
+
+  target = selected;
+
+  ASSERT_EQ(target.size(), 2);
+  EXPECT_EQ(target(0), 4);
+  EXPECT_EQ(target(1), 5);
+  target(0) = 0;
+  EXPECT_EQ(source(3), 4);
+}
+
+TEST(NdarrayAssignmentTest, StaticArrayReversedViewRhsReadsOriginalSource) {
+  numcxx::ivec3 a = {1, 2, 3};
+  auto reversed = a(numcxx::slice{{}, {}, -1});
+
+  a = reversed;
+
+  EXPECT_EQ(a(0), 3);
+  EXPECT_EQ(a(1), 2);
+  EXPECT_EQ(a(2), 1);
+}
+
+TEST(NdarrayAssignmentTest, ViewRhsShapeMismatchLeavesDestinationUnchanged) {
+  numcxx::dvec target = {1, 2, 3};
+  numcxx::dvec source = {10, 20, 30, 40, 50};
+  auto wrong_shape = source(numcxx::slice{0, 4});
+
+  EXPECT_THROW(target = wrong_shape, std::invalid_argument);
+
+  EXPECT_EQ(target(0), 1);
+  EXPECT_EQ(target(1), 2);
+  EXPECT_EQ(target(2), 3);
+}
+
+TEST(NdarrayOwnershipTest, SwapExchangesShapeAndContents) {
+  numcxx::dvec a = {1, 2};
+  numcxx::dvec b = {3, 4, 5};
+
+  a.swap(b);
+
+  ASSERT_EQ(a.size(), 3);
+  ASSERT_EQ(b.size(), 2);
+  EXPECT_EQ(a(0), 3);
+  EXPECT_EQ(a(1), 4);
+  EXPECT_EQ(a(2), 5);
+  EXPECT_EQ(b(0), 1);
+  EXPECT_EQ(b(1), 2);
 }
