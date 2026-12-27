@@ -2,6 +2,8 @@
 
 ## Using this reference
 
+- NumPy users: see the
+  [NumPy-to-NumCxx syntax conversion](#numpy-to-numcxx-syntax-conversion).
 - First-time users: start with the [quick tour](#quick-tour), then look up
   individual entries below.
 - For indexing, see [element access](#element-access), [basic slicing](#slicing),
@@ -62,6 +64,7 @@
 | [lifetime and assignment](#lifetime) | view ownership rules and write-through assignment |
 | [owning-array interop](#low-level) | `ndarray` data pointers, mdspan conversion, and iterators |
 | [errors](#errors) | exception behavior and configuration |
+| [NumPy-to-NumCxx syntax conversion](#numpy-to-numcxx-syntax-conversion) | common NumPy expressions and v0.1 equivalents |
 
 <a id="quick-tour"></a>
 ## Quick tour
@@ -885,6 +888,53 @@ non-matching expression shapes.
 
 **See also:** [`flat()`](#element-access), [`slice`](#slice),
 [mask indexing](#mask-indexing).
+
+<a id="numpy-to-numcxx-syntax-conversion"></a>
+## NumPy-to-NumCxx syntax conversion
+
+This table relates common NumPy expressions to the NumCxx v0.1 API. It is a
+guide for translating code, not a source-compatible interface: NumCxx uses C++
+types and syntax, and some operations have different semantics.
+
+```cpp
+#include <numcxx.h>
+using namespace numcxx;
+```
+
+| NumPy | NumCxx | Notes |
+|---|---|---|
+| `np.array([[1, 2], [3, 4]])` | `imat A = {{1, 2}, {3, 4}};` | Nested initializer lists create owning arrays. |
+| `np.zeros((m, n))` | `dmat A(m, n); A = 0.0;` | Construct with extents, then fill with a scalar. |
+| `A[i, j]` | `A(i, j)` | `operator()` is checked and supports negative indices. |
+| `A[i]` | `A(i)` | Selects axis 0 and returns a view of the remaining axes. |
+| `A[:, j]` | `A(full_extent, j)` | `full_extent` selects an entire axis. |
+| `A[1:4, ::2]` | `A(slice{1, 4}, slice{{}, {}, 2})` | Stop is exclusive; omitted slice bounds are written `{}`. |
+| `A[::-1, :]` | `A(slice{{}, {}, -1}, full_extent)` | A negative step reverses the selected axis. |
+| `A[[3, 1], :]` | `A(uvec{3, 1}, full_extent)` | `uvec` is a rank-1 array of unsigned indices. |
+| `A[A > 0]` | `A[A > 0]` | Returns a one-dimensional, write-through `mask_view`. |
+| `A + 1` | `A + 1` | Element-wise expression; materialize it with `dmat B = A + 1;`. |
+| `A * B` | `A * B` | Element-wise multiplication; array operands must have the same shape. |
+| `np.sum(A)` | `A.sum()` | Whole-array reduction; axis-based reductions are not in v0.1. |
+
+### Important differences
+
+- NumCxx uses `()` for multidimensional element access and slicing. `[]` is
+  element access only for rank-1 arrays; for higher ranks it introduces
+  packaged slicing, fancy indexing, or mask indexing.
+- Basic slices, fancy selections, and mask selections produce non-owning views
+  in NumCxx. They write through to the original array. Construct an `ndarray`
+  to make an independent copy, for example
+  `dmat copy = A(slice{0, 2}, full_extent);`.
+- NumPy's multiple integer index arrays use paired/broadcast advanced indexing.
+  NumCxx index vectors select axes independently and form a Cartesian product:
+  `A(uvec{0, 2}, uvec{1, 3})` selects a 2-by-2 block.
+- NumCxx expressions do not broadcast array operands; their shapes must match.
+- `np.sum(A, axis=...)` has no direct v0.1 equivalent. Reductions operate on
+  the whole array.
+
+**See also:** [element access](#element-access), [slicing](#slicing),
+[fancy indexing](#fancy-indexing), [mask indexing](#mask-indexing),
+[expressions](#expressions), [reductions](#reductions).
 
 <a id="scope"></a>
 ## Scope and compatibility notes
