@@ -39,7 +39,7 @@
 
 | Entry | Description |
 |---|---|
-| [element access](#element-access) | `()` and rank-1 `[]`; `flat()` and `flat_unchecked()` |
+| [element access](#element-access) | `()` (multi-index); `[]` (rank-1; multi-index in C++23); `flat()` and `flat_unchecked()` |
 | [basic slicing](#slicing) | `slice`, `full_extent`, `gslice`, and native selectors |
 | [fancy indexing](#fancy-indexing) | index vectors and mixed discrete selections |
 | [mask indexing](#mask-indexing) | filtering with boolean expressions or byte masks |
@@ -269,9 +269,10 @@ Member access is available on `ndarray`, `gslice_view`, `indirect_view`, and
 | Form | Meaning | Checked | Negative index |
 |---|---|---|---|
 | `A(i, j, ...)` | multidimensional access, one index per selected axis | yes | yes |
+| `A[i, j, ...]`, C++23 | multidimensional access, one index per axis | no | no |
+| `A[i]`, rank-1 | physical linear access | no | no |
 | `A.flat(i)` | logical flattened access in `default_layout` order | yes | yes |
 | `A.flat_unchecked(i)` | logical flattened access in `default_layout` order | no | no |
-| `A[i]`, rank-1 only | physical linear access | no | no |
 
 Indexing is zero-based. `operator()` accepts negative indices, which count from
 the end of the corresponding axis:
@@ -307,8 +308,12 @@ auto first = L.flat(0); // logical (0, 0), not necessarily L.data()[0]
 For a reversed, strided, or fancy-indexed view, `flat()` follows that view's own
 logical shape and coordinates.
 
-`A[i]` is element access only for rank-1 objects. On higher-rank objects `[]` is
-used for packaged slicing syntax described in the next sections.
+Before C++23, `A[i]` is element access only for rank-1 objects. With C++23
+multidimensional subscripting, `A[i, j, ...]` accesses an element on
+`ndarray`, `gslice_view`, and `indirect_view`; it takes exactly one index per
+axis and is unchecked, with no negative indices. `operator()` remains checked
+and supports negative indices. On higher-rank objects, single-argument `[]`
+forms are still used for packaged slicing, fancy indexing, and mask indexing.
 
 **See also:** [basic slicing](#slicing), [fancy indexing](#fancy-indexing),
 [mask indexing](#mask-indexing), [errors](#errors).
@@ -919,7 +924,9 @@ using namespace numcxx;
 ### Important differences
 
 - NumCxx uses `()` for multidimensional element access and slicing. `[]` is
-  element access only for rank-1 arrays; for higher ranks it introduces
+  element access for rank-1 arrays; in C++23, comma-separated indices also
+  provide unchecked multidimensional element access on `ndarray`,
+  `gslice_view`, and `indirect_view`. Single-argument `[]` forms introduce
   packaged slicing, fancy indexing, or mask indexing.
 - Basic slices, fancy selections, and mask selections produce non-owning views
   in NumCxx. They write through to the original array. Construct an `ndarray`
