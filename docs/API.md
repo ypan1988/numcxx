@@ -24,6 +24,12 @@ and why a const view can still modify its elements.
 <a id="overview"></a>
 ## Overview
 
+**Sections**
+
+- [Array classes and selectors](#array-classes-and-selectors)
+- [Member functions and operations](#member-functions-and-operations)
+
+<a id="array-classes-and-selectors"></a>
 ### Array classes and selectors
 
 | Entry | Description |
@@ -36,6 +42,7 @@ and why a const view can still modify its elements.
 | [`indirect`](#fancy-indexing) / [`indirect_view`](#view-classes) | packaged fancy-index syntax and resulting non-owning view |
 | [`mask_view`](#view-classes) | non-owning result of a boolean-mask selection |
 
+<a id="member-functions-and-operations"></a>
 ### Member functions and operations
 
 | Entry | Description |
