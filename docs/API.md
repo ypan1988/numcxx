@@ -35,8 +35,8 @@ and why a const view can still modify its elements.
 | Entry | Description |
 |---|---|
 | [`ndarray<T, Extents, LayoutPolicy>`](#ndarray) | dense, owning N-dimensional array |
-| [`vec<T>` / `mat<T>` / `cube<T>`](#aliases) | rank-1, rank-2 and rank-3 dynamic aliases |
-| [`vec_fixed`, `mat_fixed`, `cube_fixed`](#aliases) | compile-time-sized aliases |
+| [`vec` / `mat` / `cube`](#aliases) | rank-1, rank-2 and rank-3 dynamic aliases |
+| [`vec_fixed` / `mat_fixed` / `cube_fixed`](#aliases) | compile-time-sized aliases |
 | [`slice`](#slice) | high-level start/stop/step selector |
 | [`gslice`](#slicing) / [`gslice_view`](#view-classes) | packaged basic-selector syntax and resulting non-owning view |
 | [`indirect`](#fancy-indexing) / [`indirect_view`](#view-classes) | packaged fancy-index syntax and resulting non-owning view |
