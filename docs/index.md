@@ -1,14 +1,16 @@
 # NumCxx
 
-NumCxx is a compact C++20 library for dense numerical arrays. Its
-expression-oriented style is close to `std::valarray`, extended to
-multidimensional arrays with NumPy-style slicing and fancy indexing. Operations
-are element-wise: NumCxx is an array library, not a linear-algebra library.
+NumCxx is a compact C++20 numerical array library, redesigning the
+expression-oriented `std::valarray` model for multidimensional arrays and
+NumPy-style indexing. It provides dense owning arrays, non-owning views, and
+element-wise expressions.
 
-NumCxx is built on the `mdspan`, `mdarray`, and `submdspan` model. These give it
-clear layout control, non-owning views, and a small, uniform set of index
-selectors. You do not need to know those types before using NumCxx; the
-[API reference](API.md) explains the user-facing behavior directly.
+NumCxx is built on the `mdspan`, `mdarray`, and `submdspan` model. These provide
+layout control and non-owning views. You do not need to know those types to use
+NumCxx, but they explain why a whole axis is written as `full_extent`, why some
+selectors share names with `submdspan` selectors, and why a const view can still
+modify its elements. The [Documentation](API.md) describes the user-facing
+behavior.
 
 Start with the [quick tour](API.md#quick-tour), then use the table of contents to
 jump to the array types, indexing, expressions, or reductions you need.

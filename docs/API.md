@@ -1,16 +1,6 @@
-# NumCxx 0.1 API Reference
+# API Documentation for NumCxx 0.1
 
-NumCxx is a compact C++ library for dense numerical arrays. Its expression-oriented
-style is close to `std::valarray`, extended to multidimensional arrays with
-NumPy-style indexing. Operations are element-wise: NumCxx is an array library,
-not a linear-algebra library.
-
-NumCxx is built on the `mdspan`, `mdarray`, and `submdspan` model. You do not need
-to know those types to use NumCxx, but they explain why a whole axis is written
-as `full_extent`, why some selectors have the same names as `submdspan` selectors,
-and why a const view can still modify its elements.
-
-**Preamble**
+## Using this reference
 
 - First-time users: start with the [quick tour](#quick-tour), then look up
   individual entries below.
@@ -23,8 +13,6 @@ and why a const view can still modify its elements.
 
 <a id="overview"></a>
 ## Overview
-
-**Sections**
 
 - [Array types and views](#array-types-and-views)
 - [Indexing and slicing](#indexing-and-slicing)
