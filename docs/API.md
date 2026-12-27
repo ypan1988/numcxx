@@ -7,7 +7,8 @@
 - First-time users: start with the [quick tour](#quick-tour), then look up
   individual entries below.
 - For indexing, see [element access](#element-access), [basic slicing](#slicing),
-  [fancy indexing](#fancy-indexing), and [mask indexing](#mask-indexing).
+  [advanced fancy indexing](#fancy-indexing), and
+  [advanced boolean indexing](#mask-indexing).
 - For the supported numerical work, see [expressions](#expressions) and
   [reductions](#reductions).
 - For assignments that read and write overlapping elements, see
@@ -26,9 +27,9 @@
 
 | Entry | Description |
 |---|---|
-| [`ndarray<T, Extents, LayoutPolicy>`](#ndarray) | dense, owning N-dimensional array |
-| [`vec` / `mat` / `cube`](#aliases) | rank-1, rank-2 and rank-3 dynamic aliases |
-| [`vec_fixed` / `mat_fixed` / `cube_fixed`](#aliases) | compile-time-sized aliases |
+| [`ndarray`](#ndarray) | dense, owning N-dimensional array |
+| [`vec` / `mat` / `cube`](#aliases) | rank-1, rank-2 and rank-3 dynamic aliases for `ndarray` |
+| [`vec_fixed` / `mat_fixed` / `cube_fixed`](#aliases) | compile-time-sized aliases for `ndarray` |
 | [`slice`](#slice) | high-level start/stop/step selector |
 | [`gslice`](#slicing) / [`gslice_view`](#view-classes) | packaged basic-selector syntax and resulting non-owning view |
 | [`indirect`](#fancy-indexing) / [`indirect_view`](#view-classes) | packaged fancy-index syntax and resulting non-owning view |
@@ -37,12 +38,18 @@
 <a id="indexing-and-slicing"></a>
 ### Indexing and slicing
 
+NumPy groups integer-array and boolean-array selection under advanced indexing.
+NumCxx distinguishes them by form and result type: integer-array selection is
+advanced fancy indexing and returns an `indirect_view`; boolean selection is
+advanced boolean indexing and returns a `mask_view`. Their semantics are not
+entirely identical to NumPy's.
+
 | Entry | Description |
 |---|---|
 | [element access](#element-access) | `()` (multi-index); `[]` (rank-1; multi-index in C++23); `flat()` and `flat_unchecked()` |
-| [basic slicing](#slicing) | `slice`, `full_extent`, `gslice`, and native selectors |
-| [fancy indexing](#fancy-indexing) | index vectors and mixed discrete selections |
-| [mask indexing](#mask-indexing) | filtering with boolean expressions or byte masks |
+| [basic slicing](#slicing) | selectors that produce a `gslice_view` |
+| [advanced fancy indexing](#fancy-indexing) | index vectors and mixed selections; produces an `indirect_view` |
+| [advanced boolean indexing](#mask-indexing) | boolean expressions or byte masks; produces a `mask_view` |
 
 <a id="member-functions-and-operations"></a>
 ### Member functions and operations
@@ -211,8 +218,8 @@ using left_matrix = ndarray<double, dextents<2>, layout_left>;
 | Type | Created by | Meaning |
 |---|---|---|
 | `gslice_view` | basic slicing with `()`, `slice`, `gslice`, or a single-slice `[]` | non-owning view of a regular subarray |
-| `indirect_view` | fancy indexing with `indirect`, index vectors, or `A[uvec]` | non-owning view of discrete/mixed selections |
-| `mask_view` | mask indexing `A[mask]` | non-owning one-dimensional selection of masked elements |
+| `indirect_view` | advanced fancy indexing with `indirect`, index vectors, or `A[uvec]` | non-owning view of discrete/mixed selections |
+| `mask_view` | advanced boolean indexing with `A[mask]` | non-owning one-dimensional selection of masked elements |
 
 All three are views over storage owned elsewhere. They support element access,
 `flat()/flat_unchecked()`, whole-array reductions, write-through assignment,
@@ -230,8 +237,9 @@ View handles use shallow const semantics, like `std::mdspan` and `std::span`: a
 element type is const, such as a view obtained from a `const ndarray`, for
 read-only access. An owning `const ndarray` is read-only.
 
-**See also:** [slicing](#slicing), [fancy indexing](#fancy-indexing),
-[mask indexing](#mask-indexing), [lifetime](#lifetime).
+**See also:** [basic slicing](#slicing),
+[advanced fancy indexing](#fancy-indexing),
+[advanced boolean indexing](#mask-indexing), [lifetime](#lifetime).
 
 <a id="creating-arrays"></a>
 ## Creating arrays
@@ -305,7 +313,7 @@ ndarray<double, dextents<2>, layout_left> L(2, 3);
 auto first = L.flat(0); // logical (0, 0), not necessarily L.data()[0]
 ```
 
-For a reversed, strided, or fancy-indexed view, `flat()` follows that view's own
+For a reversed, strided, or indirectly indexed view, `flat()` follows that view's own
 logical shape and coordinates.
 
 Before C++23, `A[i]` is element access only for rank-1 objects. With C++23
@@ -313,10 +321,12 @@ multidimensional subscripting, `A[i, j, ...]` accesses an element on
 `ndarray`, `gslice_view`, and `indirect_view`; it takes exactly one index per
 axis and is unchecked, with no negative indices. `operator()` remains checked
 and supports negative indices. On higher-rank objects, single-argument `[]`
-forms are still used for packaged slicing, fancy indexing, and mask indexing.
+forms are still used for basic slicing, advanced fancy indexing, and advanced
+boolean indexing.
 
-**See also:** [basic slicing](#slicing), [fancy indexing](#fancy-indexing),
-[mask indexing](#mask-indexing), [errors](#errors).
+**See also:** [basic slicing](#slicing),
+[advanced fancy indexing](#fancy-indexing),
+[advanced boolean indexing](#mask-indexing), [errors](#errors).
 
 <a id="inspection"></a>
 ### Array inspection
@@ -349,7 +359,7 @@ Shape queries work on all owning arrays and views. `data()`, `stride()`,
 **See also:** [owning-array interop](#low-level), [layout](#layout).
 
 <a id="slicing"></a>
-## Slicing and views
+## Basic slicing (`gslice_view`)
 
 Basic slicing is written like element access, but with at least one non-scalar
 basic selector (such as `slice` or `full_extent`). The result is a `gslice_view`:
@@ -375,7 +385,7 @@ Trailing selectors may be omitted and default to `full_extent`.
   negative steps, and clipping. It always retains the dimension.
 - **Native `submdspan` selectors:** `extent_slice`, `range_slice`, pair-like
   values, and integral-constant values; see
-  [advanced selectors](#native-selectors).
+  [native selectors](#native-selectors).
 
 The selection can be packaged with `gslice(...)`:
 
@@ -423,11 +433,11 @@ auto reversed_cols = A(full_extent, slice{{}, {}, -1});
 auto every_other   = A(slice{0, 4}, slice{0, 5, 2});
 ```
 
-**See also:** [`full_extent`](#slicing), [advanced selectors](#native-selectors),
-[fancy indexing](#fancy-indexing), [errors](#errors).
+**See also:** [`full_extent`](#slicing), [native selectors](#native-selectors),
+[advanced fancy indexing](#fancy-indexing), [errors](#errors).
 
 <a id="native-selectors"></a>
-### Advanced selectors from `submdspan`
+### Native selectors from `submdspan`
 
 NumCxx accepts the selector family of `submdspan` in addition to `slice`:
 
@@ -449,13 +459,14 @@ when those types are integral constants.
 `bool` is not accepted as a scalar index; booleans are reserved for masks and
 boolean expressions.
 
-**See also:** [`slice`](#slice), [fancy indexing](#fancy-indexing).
+**See also:** [`slice`](#slice), [advanced fancy indexing](#fancy-indexing).
 
 <a id="fancy-indexing"></a>
-## Fancy indexing
+## Advanced fancy indexing (`indirect_view`)
 
-Fancy indexing selects discrete coordinates along one or more axes and returns
-an `indirect_view`. An index vector is a `uvec` (a rank-1 `size_type` array).
+Advanced fancy indexing selects discrete coordinates along one or more axes
+and returns an `indirect_view`. An index vector is a `uvec` (a rank-1
+`size_type` array).
 
 ```cpp
 imat A(4, 5);
@@ -489,9 +500,10 @@ auto direct_rows = A[uvec{3, 1}]; // trailing axes are full
 auto first_row = direct_rows[uvec{1}];
 ```
 
-  The result is an `indirect_view` for `ndarray`, `gslice_view`, and `indirect_view`.
-- Fancy indexing composes with further slicing relative to the current view's
-  logical coordinates:
+  The result is an `indirect_view` for `ndarray`, `gslice_view`, and
+  `indirect_view`.
+- Advanced fancy indexing composes with further slicing relative to the
+  current view's logical coordinates:
 
 ```cpp
 auto rows = A(uvec{3, 1}, full_extent);
@@ -501,14 +513,15 @@ auto refined = rows(uvec{1, 0}, slice{0, 3}); // shape (2, 3)
 Scaling or selecting through an indirect view never modifies its parent view's
 mapping. A scalar index on an indirect view removes that logical axis.
 
-**See also:** [`slice`](#slice), [mask indexing](#mask-indexing),
+**See also:** [`slice`](#slice),
+[advanced boolean indexing](#mask-indexing),
 [view classes](#view-classes), [lifetime](#lifetime).
 
 <a id="mask-indexing"></a>
-## Mask indexing
+## Advanced boolean indexing (`mask_view`)
 
-Mask indexing selects elements for which a mask is true and returns a
-one-dimensional `mask_view`.
+Advanced boolean indexing selects elements for which a mask is true and returns
+a one-dimensional `mask_view`.
 
 ```cpp
 dmat A(4, 5);
@@ -520,9 +533,9 @@ auto selected = A[mask];
 
 The mask must contain the same number of elements as the array; a mismatch
 throws `std::invalid_argument`. The result is always one-dimensional, with
-elements in logical flattened order (`default_layout`). Mask indexing supports
-rank-2 and higher arrays, explicit layouts, and reversed or strided source
-views. It is available on `ndarray`, `gslice_view`, `indirect_view`, and
+elements in logical flattened order (`default_layout`). The operation supports
+rank-2 and higher arrays, explicit layouts, and reversed or strided source views.
+It is available on `ndarray`, `gslice_view`, `indirect_view`, and
 `mask_view`. Masking a `mask_view` further filters its current logical
 selection and still writes through to the original elements.
 
@@ -666,7 +679,7 @@ dvec positive = A[A > 0.0];
 ```
 
 **See also:** [operators](#expressions), [reductions](#reductions),
-[mask indexing](#mask-indexing).
+[advanced boolean indexing](#mask-indexing).
 
 <a id="reductions"></a>
 ## Reductions
@@ -758,7 +771,8 @@ bool has_positive = (A > 0.0).any();
 bool all_positive = (A > 0.0).all();
 ```
 
-**See also:** [mask indexing](#mask-indexing), [expressions](#expressions).
+**See also:** [advanced boolean indexing](#mask-indexing),
+[expressions](#expressions).
 
 <a id="assignment"></a><a id="lifetime"></a>
 ## Assignment, copies and lifetime
@@ -806,7 +820,7 @@ extents type, including static extents and mixed static/dynamic extents. The
 result owns independent storage. A `mask_view` has `extents_type = dextents<1>`,
 so its owning result is a dynamic one-dimensional array; it can also be
 materialized by constructing an `ndarray` from it, as shown in
-[mask indexing](#mask-indexing).
+[advanced boolean indexing](#mask-indexing).
 
 **See also:** [`ndarray`](#ndarray), [lifetime and assignment](#assignment).
 
@@ -892,7 +906,7 @@ Where NumPy has the same concept, NumCxx uses the same wording: for example
 non-matching expression shapes.
 
 **See also:** [`flat()`](#element-access), [`slice`](#slice),
-[mask indexing](#mask-indexing).
+[advanced boolean indexing](#mask-indexing).
 
 <a id="numpy-to-numcxx-syntax-conversion"></a>
 ## NumPy-to-NumCxx syntax conversion
@@ -927,9 +941,10 @@ using namespace numcxx;
   element access for rank-1 arrays; in C++23, comma-separated indices also
   provide unchecked multidimensional element access on `ndarray`,
   `gslice_view`, and `indirect_view`. Single-argument `[]` forms introduce
-  packaged slicing, fancy indexing, or mask indexing.
-- Basic slices, fancy selections, and mask selections produce non-owning views
-  in NumCxx. They write through to the original array. Construct an `ndarray`
+  packaged basic slicing, advanced fancy indexing, or advanced boolean
+  indexing.
+- All three selection types produce non-owning views in NumCxx. They write
+  through to the original array. Construct an `ndarray`
   to make an independent copy, for example
   `dmat copy = A(slice{0, 2}, full_extent);`.
 - NumPy's multiple integer index arrays use paired/broadcast advanced indexing.
@@ -939,22 +954,24 @@ using namespace numcxx;
 - `np.sum(A, axis=...)` has no direct v0.1 equivalent. Reductions operate on
   the whole array.
 
-**See also:** [element access](#element-access), [slicing](#slicing),
-[fancy indexing](#fancy-indexing), [mask indexing](#mask-indexing),
+**See also:** [element access](#element-access), [basic slicing](#slicing),
+[advanced fancy indexing](#fancy-indexing),
+[advanced boolean indexing](#mask-indexing),
 [expressions](#expressions), [reductions](#reductions).
 
 <a id="scope"></a>
 ## Scope and compatibility notes
 
 NumCxx v0.1 is a dense numeric array library providing creation, element
-access, basic/fancy/mask indexing, element-wise expressions, and whole-array
-reductions. It does **not** provide linear algebra (inverse, determinant, norms,
-matrix multiplication), sparse arrays, random generation, printing/formatting,
-file I/O, or axis-based reductions.
+access, basic slicing, advanced fancy indexing, advanced boolean indexing,
+element-wise expressions, and whole-array reductions. It does **not** provide
+linear algebra (inverse, determinant, norms, matrix multiplication), sparse
+arrays, random generation, printing/formatting, file I/O, or axis-based
+reductions.
 
 - `*` is always element-wise. `A * B` is not a matrix product.
 - `vec` is a general rank-1 array, not a separate column or row class.
 - Row-major is the default, unlike Armadillo's column-major default. The default
   is selectable at build time; see [memory layout](#layout).
 - The supported `mdspan`/`submdspan` selector vocabulary is described in
-  [basic slicing](#slicing) and [advanced selectors](#native-selectors).
+  [basic slicing](#slicing) and [native selectors](#native-selectors).

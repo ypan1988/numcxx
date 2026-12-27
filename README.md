@@ -8,8 +8,9 @@
 
 NumCxx is a compact C++20 numerical array library with the expression-oriented
 style of `std::valarray`, redesigned for multidimensional arrays. It provides
-dense owning arrays and non-owning views with NumPy-style slicing, fancy
-indexing, mask indexing, element-wise expressions, and whole-array reductions.
+dense owning arrays and non-owning views with NumPy-style basic slicing,
+advanced fancy indexing, advanced boolean indexing, element-wise expressions,
+and whole-array reductions.
 
 NumCxx is a single-header library built on `mdspan`, `mdarray`, and
 `submdspan`, designed as a native C++ alternative for NumPy-style array
@@ -66,8 +67,9 @@ The v0.1 API includes:
 
 - Dynamic and fixed-size arrays
 - Row-major and column-major storage
-- Basic slicing and advanced `submdspan` selectors
-- Fancy and boolean-mask indexing
+- Basic slicing and native `submdspan` selectors
+- Advanced fancy indexing (`indirect_view`) and advanced boolean indexing
+  (`mask_view`)
 - Element-wise arithmetic, comparisons, operators, and functions
 - Lazy expressions and explicit `.eval()`
 - Whole-array `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `argmin`,
