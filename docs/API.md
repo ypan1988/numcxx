@@ -27,6 +27,7 @@ and why a const view can still modify its elements.
 **Sections**
 
 - [Array types and views](#array-types-and-views)
+- [Indexing and slicing](#indexing-and-slicing)
 - [Member functions and operations](#member-functions-and-operations)
 
 <a id="array-types-and-views"></a>
@@ -42,17 +43,23 @@ and why a const view can still modify its elements.
 | [`indirect`](#fancy-indexing) / [`indirect_view`](#view-classes) | packaged fancy-index syntax and resulting non-owning view |
 | [`mask_view`](#view-classes) | non-owning result of a boolean-mask selection |
 
+<a id="indexing-and-slicing"></a>
+### Indexing and slicing
+
+| Entry | Description |
+|---|---|
+| [element access](#element-access) | `()` and rank-1 `[]`; `flat()` and `flat_unchecked()` |
+| [basic slicing](#slicing) | `slice`, `full_extent`, `gslice`, and native selectors |
+| [fancy indexing](#fancy-indexing) | index vectors and mixed discrete selections |
+| [mask indexing](#mask-indexing) | filtering with boolean expressions or byte masks |
+
 <a id="member-functions-and-operations"></a>
 ### Member functions and operations
 
 | Entry | Description |
 |---|---|
 | [creating arrays](#creating-arrays) | sized construction, initializer lists, copying expressions |
-| [reading and writing elements](#element-access) | `()`, `flat()`, `flat_unchecked()`, and rank-1 `[]` |
 | [array inspection](#inspection) | `.size()`, `.empty()`, `.extent()`, `.data()`, iterators |
-| [basic slicing](#slicing) | `slice`, `full_extent`, `gslice`, native selectors |
-| [fancy indexing](#fancy-indexing) | index vectors and mixed discrete selections |
-| [mask indexing](#mask-indexing) | filtering with boolean expressions or byte masks |
 | [expressions](#expressions) | element-wise operators, functions, and assignment |
 | [`.eval()`](#eval) | materialize a view or lazy expression as an owning array |
 | [reductions](#reductions) | `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `argmin`, `argmax`, `any`, `all` |
