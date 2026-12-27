@@ -26,11 +26,11 @@ and why a const view can still modify its elements.
 
 **Sections**
 
-- [Array classes and selectors](#array-classes-and-selectors)
+- [Array types and views](#array-types-and-views)
 - [Member functions and operations](#member-functions-and-operations)
 
-<a id="array-classes-and-selectors"></a>
-### Array classes and selectors
+<a id="array-types-and-views"></a>
+### Array types and views
 
 | Entry | Description |
 |---|---|
