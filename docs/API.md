@@ -29,6 +29,7 @@ and why a const view can still modify its elements.
 - [Array types and views](#array-types-and-views)
 - [Indexing and slicing](#indexing-and-slicing)
 - [Member functions and operations](#member-functions-and-operations)
+- [Miscellaneous](#miscellaneous)
 
 <a id="array-types-and-views"></a>
 ### Array types and views
@@ -63,6 +64,12 @@ and why a const view can still modify its elements.
 | [expressions](#expressions) | element-wise operators, functions, and assignment |
 | [`.eval()`](#eval) | materialize a view or lazy expression as an owning array |
 | [reductions](#reductions) | `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `argmin`, `argmax`, `any`, `all` |
+
+<a id="miscellaneous"></a>
+### Miscellaneous
+
+| Entry | Description |
+|---|---|
 | [memory layout](#layout) | row-major, column-major, and the default layout |
 | [lifetime and assignment](#lifetime) | view ownership rules and write-through assignment |
 | [owning-array interop](#low-level) | `ndarray` data pointers, mdspan conversion, and iterators |
