@@ -26,7 +26,12 @@ include(CMakePackageConfigHelpers)
 # ------------------------------------------------------------
 
 option(NUMCXX_ENABLE_TESTS      "Enable tests."              Off)
-option(NUMCXX_ENABLE_EXAMPLES   "Build examples."            Off)
+if (PROJECT_IS_TOP_LEVEL)
+  set(NUMCXX_ENABLE_EXAMPLES_DEFAULT ON)
+else()
+  set(NUMCXX_ENABLE_EXAMPLES_DEFAULT OFF)
+endif()
+option(NUMCXX_ENABLE_EXAMPLES   "Build examples."            ${NUMCXX_ENABLE_EXAMPLES_DEFAULT})
 option(NUMCXX_ENABLE_BENCHMARKS "Build benchmarks."          Off)
 option(NUMCXX_ENABLE_CLANG_TIDY "Enable clang-tidy analysis" Off)
 option(NUMCXX_DEFAULT_LAYOUT_LEFT "Use column-major layout as the default layout." Off)
@@ -114,10 +119,12 @@ install(
 )
 
 # ------------------------------------------------------------
-# Demo executable
+# Example executable
 # ------------------------------------------------------------
-add_executable(demo src/demo.cpp)
-target_link_libraries(demo PRIVATE numcxx::numcxx)
+if (NUMCXX_ENABLE_EXAMPLES)
+  add_executable(example examples/example.cpp)
+  target_link_libraries(example PRIVATE numcxx::numcxx)
+endif()
 
 # ------------------------------------------------------------
 # Testing

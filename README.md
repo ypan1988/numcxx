@@ -44,6 +44,9 @@ int main()
 }
 ```
 
+The complete quick-tour source is available in
+[examples/example.cpp](examples/example.cpp).
+
 NumCxx is header-only. A CMake project can consume it with:
 
 ```cmake

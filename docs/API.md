@@ -6,13 +6,6 @@
   [NumPy-to-NumCxx syntax conversion](#numpy-to-numcxx-syntax-conversion).
 - First-time users: start with the [quick tour](#quick-tour), then look up
   individual entries below.
-- For indexing, see [element access](#element-access), [basic slicing](#slicing),
-  [advanced fancy indexing](#fancy-indexing), and
-  [advanced boolean indexing](#mask-indexing).
-- For the supported numerical work, see [expressions](#expressions) and
-  [reductions](#reductions).
-- For assignments that read and write overlapping elements, see
-  [aliasing and explicit evaluation](#aliasing).
 
 <a id="overview"></a>
 ## Overview
@@ -37,12 +30,6 @@
 
 <a id="indexing-and-slicing"></a>
 ### Indexing and slicing
-
-NumPy groups integer-array and boolean-array selection under advanced indexing.
-NumCxx distinguishes them by form and result type: integer-array selection is
-advanced fancy indexing and returns an `indirect_view`; boolean selection is
-advanced boolean indexing and returns a `mask_view`. Their semantics are not
-entirely identical to NumPy's.
 
 | Entry | Description |
 |---|---|
@@ -95,6 +82,9 @@ int main() {
   std::cout << B(1, 2) << '\n'; // 17
 }
 ```
+
+The complete source is available in
+[examples/example.cpp](../examples/example.cpp).
 
 The three ideas used throughout this reference are:
 
