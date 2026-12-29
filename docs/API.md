@@ -60,40 +60,6 @@
 | [errors](#errors) | exception behavior and configuration |
 | [NumPy-to-NumCxx syntax conversion](#numpy-to-numcxx-syntax-conversion) | common NumPy expressions and v0.1 equivalents |
 
-<a id="quick-tour"></a>
-## Quick tour
-
-```cpp
-#include <numcxx.h>
-#include <iostream>
-
-namespace nc = numcxx;
-
-int main() {
-  nc::dmat A = {{1, 2, 3}, {4, 5, 6}};
-
-  auto row = A(1, nc::full_extent); // non-owning row view; shape (3)
-  row += 10.0;                  // modifies the second row of A as well
-
-  nc::dmat B = A + 1.0;         // element-wise; result owns its storage
-  nc::dmat reversed = A(nc::slice{{}, {}, -1}, nc::full_extent); // owning reversed copy
-  nc::dvec selected = A[A > 10.0]; // owning copy of selected values
-
-  std::cout << B(1, 2) << '\n'; // 17
-}
-```
-
-The complete source is available in
-[examples/example.cpp](../examples/example.cpp).
-
-The three ideas used throughout this reference are:
-
-1. **`ndarray` owns its storage.**
-2. **Indexing an array produces a non-owning view.** A view reads and writes the
-   original array.
-3. **Constructing an `ndarray` from a view or expression, or calling `.eval()`,
-   materializes an independent owning copy.**
-
 <a id="array-classes"></a>
 ## Array classes
 
@@ -948,6 +914,40 @@ using namespace numcxx;
 [advanced fancy indexing](#fancy-indexing),
 [advanced boolean indexing](#mask-indexing),
 [expressions](#expressions), [reductions](#reductions).
+
+<a id="quick-tour"></a>
+## Quick tour
+
+```cpp
+#include <numcxx.h>
+#include <iostream>
+
+namespace nc = numcxx;
+
+int main() {
+  nc::dmat A = {{1, 2, 3}, {4, 5, 6}};
+
+  auto row = A(1, nc::full_extent); // non-owning row view; shape (3)
+  row += 10.0;                  // modifies the second row of A as well
+
+  nc::dmat B = A + 1.0;         // element-wise; result owns its storage
+  nc::dmat reversed = A(nc::slice{{}, {}, -1}, nc::full_extent); // owning reversed copy
+  nc::dvec selected = A[A > 10.0]; // owning copy of selected values
+
+  std::cout << B(1, 2) << '\n'; // 17
+}
+```
+
+The complete source is available in
+[examples/example.cpp](../examples/example.cpp).
+
+The three ideas used throughout this reference are:
+
+1. **`ndarray` owns its storage.**
+2. **Indexing an array produces a non-owning view.** A view reads and writes the
+   original array.
+3. **Constructing an `ndarray` from a view or expression, or calling `.eval()`,
+   materializes an independent owning copy.**
 
 <a id="scope"></a>
 ## Scope and compatibility notes
