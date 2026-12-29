@@ -23,7 +23,7 @@
 | [`ndarray`](#ndarray) | dense, owning N-dimensional array |
 | [`vec` / `mat` / `cube`](#aliases) | rank-1, rank-2 and rank-3 dynamic aliases for `ndarray` |
 | [`vec_fixed` / `mat_fixed` / `cube_fixed`](#aliases) | compile-time-sized aliases for `ndarray` |
-| [`slice`](#slice) | high-level start/stop/step selector |
+| [`slice`](#slice) / [`submdspan` native selectors](#native-selectors) | NumPy-style and native axis selectors used by basic slicing and advanced fancy indexing |
 | [`gslice`](#slicing) / [`gslice_view`](#view-classes) | packaged basic slicing syntax and resulting non-owning view |
 | [`indirect`](#fancy-indexing) / [`indirect_view`](#view-classes) | packaged advanced fancy indexing syntax and resulting non-owning view |
 | [`mask_view`](#view-classes) | non-owning result of a boolean-mask selection |
@@ -396,15 +396,17 @@ auto every_other   = A(slice{0, 4}, slice{0, 5, 2});
 <a id="native-selectors"></a>
 ### Native selectors from `submdspan`
 
-NumCxx accepts the selector family of `submdspan` in addition to `slice`:
+NumCxx accepts the following native selectors from the `submdspan` selector
+family in addition to `slice`:
 
-- scalar integer indices and `full_extent`;
-- integral-constant values such as `std::integral_constant<int, 1>`;
-- `numcxx::extent_slice<Offset, Extent, Stride>{offset, count, stride}`;
-- `numcxx::range_slice<First, Last, Stride>{first, last, stride}` for the
-  forward half-open range `[first, last)` with the given stride;
-- pair-like values with two elements: `std::pair`, `std::array<T, 2>`,
-  `std::tuple<T, U>`, and other two-element tuple-protocol types.
+| Selector | Meaning |
+|---|---|
+| scalar integer | index one element and remove that axis |
+| `full_extent` | select the complete axis |
+| integral constant | compile-time scalar index or extent information |
+| `extent_slice<Offset, Extent, Stride>{offset, count, stride}` | select `count` elements at `offset`, with stride `stride` |
+| `range_slice<First, Last, Stride>{first, last, stride}` | forward half-open range `[first, last)` with stride `stride` |
+| pair-like value | two-element forward range; supported types include `std::pair`, `std::array<T, 2>`, `std::tuple<T, U>`, and other tuple-protocol types |
 
 These selectors are forward-only and use strict range semantics. Unlike
 `slice`, they do not clamp or reverse. Negative bounds, zero/negative strides,
