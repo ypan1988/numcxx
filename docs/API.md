@@ -24,8 +24,8 @@
 | [`vec` / `mat` / `cube`](#aliases) | rank-1, rank-2 and rank-3 dynamic aliases for `ndarray` |
 | [`vec_fixed` / `mat_fixed` / `cube_fixed`](#aliases) | compile-time-sized aliases for `ndarray` |
 | [`slice`](#slice) | high-level start/stop/step selector |
-| [`gslice`](#slicing) / [`gslice_view`](#view-classes) | packaged basic-selector syntax and resulting non-owning view |
-| [`indirect`](#fancy-indexing) / [`indirect_view`](#view-classes) | packaged fancy-index syntax and resulting non-owning view |
+| [`gslice`](#slicing) / [`gslice_view`](#view-classes) | packaged basic slicing syntax and resulting non-owning view |
+| [`indirect`](#fancy-indexing) / [`indirect_view`](#view-classes) | packaged advanced fancy indexing syntax and resulting non-owning view |
 | [`mask_view`](#view-classes) | non-owning result of a boolean-mask selection |
 
 <a id="indexing-and-slicing"></a>
@@ -34,8 +34,8 @@
 | Entry | Description |
 |---|---|
 | [element access](#element-access) | `()` (multi-index); `[]` (rank-1; multi-index in C++23); `flat()` and `flat_unchecked()` |
-| [basic slicing](#slicing) | selectors that produce a `gslice_view` |
-| [advanced fancy indexing](#fancy-indexing) | index vectors and mixed selections; produces an `indirect_view` |
+| [basic slicing](#slicing) | NumPy-style `slice` and supported native `submdspan` selectors; produces a `gslice_view` |
+| [advanced fancy indexing](#fancy-indexing) | basic slicing plus one or more `uvec` index vectors; produces an `indirect_view` |
 | [advanced boolean indexing](#mask-indexing) | boolean expressions or byte masks; produces a `mask_view` |
 
 <a id="member-functions-and-operations"></a>
