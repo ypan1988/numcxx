@@ -59,6 +59,7 @@
 | [owning-array interop](#low-level) | `ndarray` data pointers, mdspan conversion, and iterators |
 | [errors](#errors) | exception behavior and configuration |
 | [NumPy-to-NumCxx syntax conversion](#numpy-to-numcxx-syntax-conversion) | common NumPy expressions and v0.1 equivalents |
+| [quick tour](#quick-tour) | short executable NumCxx example |
 
 <a id="array-classes"></a>
 ## Array classes
