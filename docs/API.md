@@ -119,13 +119,13 @@ dmat E = std::move(A);            // owning move
 <a id="dynamic-aliases"></a>
 ### `vec`, `mat`, and `cube`
 
-The dynamic short aliases use `default_layout`:
+Dynamic aliases use run-time extents:
 
 | Type | Equivalent |
 |---|---|
-| `vec<T>` | `ndarray<T, dextents<1>>` |
-| `mat<T>` | `ndarray<T, dextents<2>>` |
-| `cube<T>` | `ndarray<T, dextents<3>>` |
+| `vec<T>` | `ndarray<T, dextents<1>, default_layout>` |
+| `mat<T>` | `ndarray<T, dextents<2>, default_layout>` |
+| `cube<T>` | `ndarray<T, dextents<3>, default_layout>` |
 
 `vec<T>` is a general rank-1 array. It is not a special column vector, and
 NumCxx has no separate row-vector class.
@@ -153,19 +153,22 @@ Fixed-size aliases use compile-time extents:
 
 | Type | Equivalent |
 |---|---|
-| `vec_fixed<T, N>` | `ndarray<T, extents<N>>` |
-| `mat_fixed<T, M, N>` | `ndarray<T, extents<M, N>>` |
-| `cube_fixed<T, M, N, K>` | `ndarray<T, extents<M, N, K>>` |
+| `vec_fixed<T, N>` | `ndarray<T, extents<N>, default_layout>` |
+| `mat_fixed<T, M, N>` | `ndarray<T, extents<M, N>, default_layout>` |
+| `cube_fixed<T, M, N, K>` | `ndarray<T, extents<M, N, K>, default_layout>` |
 
-Fixed-size typed aliases exist for sizes 2, 3, and 4, for the families `f`, `d`,
-`i`, `u`, `cx_f`, and `cx_d`:
+The `vec_fixed`, `mat_fixed`, and `cube_fixed` templates accept arbitrary
+compile-time extents. Typed convenience aliases are provided for vector lengths
+2, 3, and 4; square matrices with extents (2, 2), (3, 3), and (4, 4); and
+cubes with extents (2, 2, 2), (3, 3, 3), and (4, 4, 4), for the families `f`,
+`d`, `i`, `u`, `cx_f`, and `cx_d`:
 
 ```cpp
-dvec3   // vec_fixed<double, 3>
-fmat22  // mat_fixed<float, 2, 2>
-imat44  // mat_fixed<index_type, 4, 4>
-ucube333
-cx_dmat22
+dvec3      // vec_fixed<double, 3>
+fmat22     // mat_fixed<float, 2, 2>
+imat44     // mat_fixed<index_type, 4, 4>
+ucube333   // cube_fixed<size_type, 3, 3, 3>
+cx_dmat22  // mat_fixed<std::complex<double>, 2, 2>
 ```
 
 For an explicit layout, use the `ndarray` template directly:
