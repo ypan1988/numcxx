@@ -205,8 +205,10 @@ read-only access. An owning `const ndarray` is read-only.
 [advanced fancy indexing](#fancy-indexing),
 [advanced boolean indexing](#mask-indexing), [lifetime](#lifetime).
 
+## Indexing and slicing
+
 <a id="element-access"></a>
-## Element access
+### Element access
 
 Member access is available on `ndarray`, `gslice_view`, `indirect_view`, and
 `mask_view` as applicable.
@@ -266,7 +268,7 @@ boolean indexing.
 [advanced boolean indexing](#mask-indexing), [errors](#errors).
 
 <a id="slicing"></a>
-## Basic slicing (`gslice_view`)
+### Basic slicing (`gslice_view`)
 
 Basic slicing is written like element access, but with at least one non-scalar
 basic selector (such as `slice` or `full_extent`). The result is a `gslice_view`:
@@ -281,7 +283,7 @@ auto row  = A(1, full_extent);              // rank reduction; shape (5)
 
 Trailing selectors may be omitted and default to `full_extent`.
 
-### Basic selectors
+#### Basic selectors
 
 - **Integer:** selects one coordinate. Integers support negative indexing in
   NumCxx slicing. A full set of integer indices returns an element; a partial
@@ -305,7 +307,7 @@ also accepts the direct form `A[slice{...}]`. On a rank-1 array, `A[i]` remains
 unchecked physical element access.
 
 <a id="slice"></a>
-### `slice`
+#### `slice`
 
 Member of the basic selector family used by `operator()` and `gslice(...)`.
 
@@ -371,7 +373,7 @@ boolean expressions.
 **See also:** [`slice`](#slice), [advanced fancy indexing](#fancy-indexing).
 
 <a id="fancy-indexing"></a>
-## Advanced fancy indexing (`indirect_view`)
+### Advanced fancy indexing (`indirect_view`)
 
 Advanced fancy indexing selects discrete coordinates along one or more axes
 and returns an `indirect_view`. An index vector is a `uvec` (a rank-1
@@ -427,7 +429,7 @@ mapping. A scalar index on an indirect view removes that logical axis.
 [view classes](#view-classes), [lifetime](#lifetime).
 
 <a id="mask-indexing"></a>
-## Advanced boolean indexing (`mask_view`)
+### Advanced boolean indexing (`mask_view`)
 
 Advanced boolean indexing selects elements for which a mask is true and returns
 a one-dimensional `mask_view`.
