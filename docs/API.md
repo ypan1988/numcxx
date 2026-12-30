@@ -870,7 +870,7 @@ non-matching expression shapes.
 [advanced boolean indexing](#mask-indexing).
 
 <a id="numpy-to-numcxx-syntax-conversion"></a>
-## NumPy-to-NumCxx syntax conversion
+### NumPy-to-NumCxx syntax conversion
 
 This table relates common NumPy expressions to the NumCxx v0.1 API. It is a
 guide for translating code, not a source-compatible interface: NumCxx uses C++
