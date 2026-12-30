@@ -454,8 +454,10 @@ dvec copy(selected);          // independent owning copy
 **See also:** [view classes](#view-classes), [expressions](#expressions),
 [reductions](#reductions), [lifetime](#lifetime).
 
+## Member functions and operations
+
 <a id="creating-arrays"></a>
-## Creating arrays
+### Creating arrays
 
 Use a sized constructor, a nested initializer list, or an expression/view:
 
@@ -512,7 +514,7 @@ Shape queries work on all owning arrays and views. `data()`, `stride()`,
 **See also:** [owning-array interop](#low-level), [layout](#layout).
 
 <a id="expressions"></a>
-## Element-wise expressions
+### Element-wise expressions
 
 Operators and element-wise functions apply to `ndarray`, views, and nested
 expressions. Scalars are accepted on either side of binary operations.
@@ -663,7 +665,7 @@ materialized by constructing an `ndarray` from it, as shown in
 **See also:** [`ndarray`](#ndarray), [lifetime and assignment](#assignment).
 
 <a id="reductions"></a>
-## Reductions
+### Reductions
 
 All reductions are whole-array operations. They are member functions of
 `ndarray`, `gslice_view`, `indirect_view`, `mask_view`, and value expressions;
@@ -671,7 +673,7 @@ no temporary owning copy is required. Axis-based reductions are not part of
 v0.1.
 
 <a id="sum_prod"></a>
-### `.sum()` and `.prod()`
+#### `.sum()` and `.prod()`
 
 Return the sum or product of all elements as `value_type`.
 
@@ -687,7 +689,7 @@ double product = A.prod();  // 24
 **See also:** [`.min()` / `.max()`](#min_max), [`.mean()`](#mean).
 
 <a id="min_max"></a>
-### `.min()` and `.max()`
+#### `.min()` and `.max()`
 
 Return the minimum or maximum element as `value_type`. On empty input they
 return a value-initialized result.
@@ -701,7 +703,7 @@ double hi = A.max();
 [`.sum()` / `.prod()`](#sum_prod).
 
 <a id="mean"></a>
-### `.mean()`
+#### `.mean()`
 
 Return the arithmetic mean. For integral input the result is a floating-point
 type. Throws `std::runtime_error` for an empty array.
@@ -713,7 +715,7 @@ double average = A.mean();
 **See also:** [`.var()` / `.std()`](#var_std), [`.sum()`](#sum_prod).
 
 <a id="var_std"></a>
-### `.var()` and `.std()`
+#### `.var()` and `.std()`
 
 Return the population variance (`ddof = 0`) and standard deviation. For complex
 input the results are real-valued. Throws `std::runtime_error` for an empty
@@ -727,7 +729,7 @@ double deviation = A.std();
 **See also:** [`.mean()`](#mean).
 
 <a id="argmin_argmax"></a>
-### `.argmin()` and `.argmax()`
+#### `.argmin()` and `.argmax()`
 
 Return the first flat index attaining the minimum or maximum. The index is in
 logical `default_layout` order: C-order for row-major default, F-order for
@@ -742,7 +744,7 @@ size_type j = A.argmax();
 [`flat_unchecked()`](#element-access).
 
 <a id="any_all"></a>
-### `.any()` and `.all()`
+#### `.any()` and `.all()`
 
 Return `bool` indicating whether any/all elements are nonzero. On empty input,
 `any()` is false and `all()` is true.
