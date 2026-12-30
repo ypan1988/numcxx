@@ -198,33 +198,6 @@ read-only access. An owning `const ndarray` is read-only.
 [advanced fancy indexing](#fancy-indexing),
 [advanced boolean indexing](#mask-indexing), [lifetime](#lifetime).
 
-<a id="creating-arrays"></a>
-## Creating arrays
-
-Use a sized constructor, a nested initializer list, or an expression/view:
-
-```cpp
-dvec v(5);
-dmat A(2, 3);
-A = 0.0;
-
-imat22 M = {{1, 2}, {3, 4}};
-dmat B = {{1, 2, 3}, {4, 5, 6}};
-
-dmat C = 2.0 * A + B;       // value expression
-dvec row_copy = A(1, full_extent);
-dvec only_positive = A[A > 0.0];
-```
-
-Construction from an expression always creates an owning array. Construction
-from a nested list requires a rectangular list compatible with the extents.
-
-There are no `zeros`, `ones`, `eye`, or random-fill helpers in v0.1. To fill an
-already sized array, assign a scalar (`A = value`).
-
-**See also:** [`ndarray`](#ndarray), [`eval()`](#eval),
-[lifetime and assignment](#lifetime).
-
 <a id="element-access"></a>
 ## Element access
 
@@ -284,36 +257,6 @@ boolean indexing.
 **See also:** [basic slicing](#slicing),
 [advanced fancy indexing](#fancy-indexing),
 [advanced boolean indexing](#mask-indexing), [errors](#errors).
-
-<a id="inspection"></a>
-### Array inspection
-
-| Member | Result |
-|---|---|
-| `.rank()` / `.rank_dynamic()` | total rank / number of run-time extents |
-| `.extent(r)` / `.extents()` | size of axis `r` / the extents object |
-| `.size()` / `.empty()` | total number of elements / `size() == 0` |
-| `.stride(r)` | physical mdspan stride for axis `r`; `ndarray` only |
-| `.data()` | pointer to physical storage; `ndarray` only |
-| `.to_mdspan()` | mdspan view of the owning array; `ndarray` only |
-
-```cpp
-size_type n = A.size();
-index_type rows = A.extent(0);
-double* p = A.data();
-auto span = A.to_mdspan();
-```
-
-`data()` points to contiguous physical storage. For `ndarray`, `begin()`,
-`end()`, `cbegin()`, and `cend()` provide contiguous random-access iterators,
-with mutable and const forms. Iteration follows physical storage order; for the
-default layout this is the same as `flat()` order. Non-default-layout arrays
-iterate in their physical order.
-
-Shape queries work on all owning arrays and views. `data()`, `stride()`,
-`to_mdspan()`, and the iterators are owning-`ndarray` interfaces only.
-
-**See also:** [owning-array interop](#low-level), [layout](#layout).
 
 <a id="slicing"></a>
 ## Basic slicing (`gslice_view`)
@@ -513,6 +456,63 @@ dvec copy(selected);          // independent owning copy
 **See also:** [view classes](#view-classes), [expressions](#expressions),
 [reductions](#reductions), [lifetime](#lifetime).
 
+<a id="creating-arrays"></a>
+## Creating arrays
+
+Use a sized constructor, a nested initializer list, or an expression/view:
+
+```cpp
+dvec v(5);
+dmat A(2, 3);
+A = 0.0;
+
+imat22 M = {{1, 2}, {3, 4}};
+dmat B = {{1, 2, 3}, {4, 5, 6}};
+
+dmat C = 2.0 * A + B;       // value expression
+dvec row_copy = A(1, full_extent);
+dvec only_positive = A[A > 0.0];
+```
+
+Construction from an expression always creates an owning array. Construction
+from a nested list requires a rectangular list compatible with the extents.
+
+There are no `zeros`, `ones`, `eye`, or random-fill helpers in v0.1. To fill an
+already sized array, assign a scalar (`A = value`).
+
+**See also:** [`ndarray`](#ndarray), [`eval()`](#eval),
+[lifetime and assignment](#lifetime).
+
+<a id="inspection"></a>
+### Array inspection
+
+| Member | Result |
+|---|---|
+| `.rank()` / `.rank_dynamic()` | total rank / number of run-time extents |
+| `.extent(r)` / `.extents()` | size of axis `r` / the extents object |
+| `.size()` / `.empty()` | total number of elements / `size() == 0` |
+| `.stride(r)` | physical mdspan stride for axis `r`; `ndarray` only |
+| `.data()` | pointer to physical storage; `ndarray` only |
+| `.to_mdspan()` | mdspan view of the owning array; `ndarray` only |
+
+```cpp
+size_type n = A.size();
+index_type rows = A.extent(0);
+double* p = A.data();
+auto span = A.to_mdspan();
+```
+
+`data()` points to contiguous physical storage. For `ndarray`, `begin()`,
+`end()`, `cbegin()`, and `cend()` provide contiguous random-access iterators,
+with mutable and const forms. Iteration follows physical storage order; for the
+default layout this is the same as `flat()` order. Non-default-layout arrays
+iterate in their physical order.
+
+Shape queries work on all owning arrays and views. `data()`, `stride()`,
+`to_mdspan()`, and the iterators are owning-`ndarray` interfaces only.
+
+**See also:** [owning-array interop](#low-level), [layout](#layout).
+
 <a id="expressions"></a>
 ## Element-wise expressions
 
@@ -640,6 +640,30 @@ dvec positive = A[A > 0.0];
 **See also:** [operators](#expressions), [reductions](#reductions),
 [advanced boolean indexing](#mask-indexing).
 
+<a id="eval"></a>
+### `.eval()`
+
+Member function of `gslice_view`, `indirect_view`, `mask_view`, and lazy value expressions.
+
+Materialize the view or expression as an owning array:
+
+```cpp
+dmat A = {{1, 2, 3}, {4, 5, 6}};
+auto view = A(slice{0, 2}, full_extent);
+dmat copy(view);              // owning copy by ndarray construction
+auto also_copy = view.eval(); // owning copy
+```
+
+The result of `.eval()` on any view is
+`ndarray<value_type, extents_type, default_layout>`. It preserves the view's
+extents type, including static extents and mixed static/dynamic extents. The
+result owns independent storage. A `mask_view` has `extents_type = dextents<1>`,
+so its owning result is a dynamic one-dimensional array; it can also be
+materialized by constructing an `ndarray` from it, as shown in
+[advanced boolean indexing](#mask-indexing).
+
+**See also:** [`ndarray`](#ndarray), [lifetime and assignment](#assignment).
+
 <a id="reductions"></a>
 ## Reductions
 
@@ -758,30 +782,6 @@ Assignment from a scalar fills the selected elements. Assignment from an
 expression or another view requires matching shapes and throws
 `std::invalid_argument` on mismatch without writing. For aliasing inside a lazy
 expression, see [aliasing and explicit evaluation](#aliasing).
-
-<a id="eval"></a>
-### `.eval()`
-
-Member function of `gslice_view`, `indirect_view`, `mask_view`, and lazy value expressions.
-
-Materialize the view or expression as an owning array:
-
-```cpp
-dmat A = {{1, 2, 3}, {4, 5, 6}};
-auto view = A(slice{0, 2}, full_extent);
-dmat copy(view);              // owning copy by ndarray construction
-auto also_copy = view.eval(); // owning copy
-```
-
-The result of `.eval()` on any view is
-`ndarray<value_type, extents_type, default_layout>`. It preserves the view's
-extents type, including static extents and mixed static/dynamic extents. The
-result owns independent storage. A `mask_view` has `extents_type = dextents<1>`,
-so its owning result is a dynamic one-dimensional array; it can also be
-materialized by constructing an `ndarray` from it, as shown in
-[advanced boolean indexing](#mask-indexing).
-
-**See also:** [`ndarray`](#ndarray), [lifetime and assignment](#assignment).
 
 <a id="layout"></a>
 ## Memory layout and configuration
