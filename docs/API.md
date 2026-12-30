@@ -21,8 +21,8 @@
 | Entry | Description |
 |---|---|
 | [`ndarray`](#ndarray) | dense, owning N-dimensional array |
-| [`vec` / `mat` / `cube`](#aliases) | rank-1, rank-2 and rank-3 dynamic aliases for `ndarray` |
-| [`vec_fixed` / `mat_fixed` / `cube_fixed`](#aliases) | rank-1, rank-2 and rank-3 compile-time-sized aliases for `ndarray` |
+| [`vec` / `mat` / `cube`](#dynamic-aliases) | rank-1, rank-2 and rank-3 dynamic aliases for `ndarray` |
+| [`vec_fixed` / `mat_fixed` / `cube_fixed`](#fixed-size-aliases) | rank-1, rank-2 and rank-3 compile-time-sized aliases for `ndarray` |
 | [`slice`](#slice) / [`submdspan` native selectors](#native-selectors) | NumPy-style and native axis selectors used by basic slicing and advanced fancy indexing |
 | [`gslice`](#slicing) / [`gslice_view`](#view-classes) | packaged basic slicing syntax and resulting non-owning view |
 | [`indirect`](#fancy-indexing) / [`indirect_view`](#view-classes) | packaged advanced fancy indexing syntax and resulting non-owning view |
@@ -76,7 +76,7 @@ storage and releases it automatically.
 | `LayoutPolicy` | `layout_right` (row-major) or `layout_left` (column-major); defaults to `default_layout` |
 
 The short names `vec`, `mat`, and `cube` are dynamic-extent aliases of
-`ndarray`; see [aliases](#aliases).
+`ndarray`; see [dynamic aliases](#dynamic-aliases).
 
 Constructors:
 
@@ -113,27 +113,24 @@ dmat D = A;                       // owning copy
 dmat E = std::move(A);            // owning move
 ```
 
-**See also:** [aliases](#aliases), [creating arrays](#creating-arrays),
+**See also:** [dynamic aliases](#dynamic-aliases), [creating arrays](#creating-arrays),
 [layout](#layout), [lifetime and assignment](#lifetime).
 
-<a id="aliases"></a>
-### The dynamic, fixed-size, and typed aliases
+<a id="dynamic-aliases"></a>
+### `vec`, `mat`, and `cube`
 
-The short aliases use dynamic extents and `default_layout`:
+The dynamic short aliases use `default_layout`:
 
 | Type | Equivalent |
 |---|---|
 | `vec<T>` | `ndarray<T, dextents<1>>` |
 | `mat<T>` | `ndarray<T, dextents<2>>` |
 | `cube<T>` | `ndarray<T, dextents<3>>` |
-| `vec_fixed<T, N>` | `ndarray<T, extents<N>>` |
-| `mat_fixed<T, M, N>` | `ndarray<T, extents<M, N>>` |
-| `cube_fixed<T, M, N, K>` | `ndarray<T, extents<M, N, K>>` |
 
 `vec<T>` is a general rank-1 array. It is not a special column vector, and
 NumCxx has no separate row-vector class.
 
-The following element-type aliases are defined:
+The following dynamic element-type aliases are defined:
 
 | Element type | Vector | Matrix | Cube |
 |---|---|---|---|
@@ -148,6 +145,17 @@ The following element-type aliases are defined:
 `size_type` is `std::size_t` by default and `index_type` is `std::ptrdiff_t`.
 The `b*` arrays are byte arrays intended for logical values: zero means false
 and nonzero means true. They are also accepted as masks.
+
+<a id="fixed-size-aliases"></a>
+### `vec_fixed`, `mat_fixed`, and `cube_fixed`
+
+Fixed-size aliases use compile-time extents:
+
+| Type | Equivalent |
+|---|---|
+| `vec_fixed<T, N>` | `ndarray<T, extents<N>>` |
+| `mat_fixed<T, M, N>` | `ndarray<T, extents<M, N>>` |
+| `cube_fixed<T, M, N, K>` | `ndarray<T, extents<M, N, K>>` |
 
 Fixed-size typed aliases exist for sizes 2, 3, and 4, for the families `f`, `d`,
 `i`, `u`, `cx_f`, and `cx_d`:
@@ -809,7 +817,7 @@ in a row-major build, `L.flat(0)` still means logical `(0, 0)` for an explicit
 Both default layouts are first-class build configurations and are covered by
 the test suite.
 
-**See also:** [`ndarray`](#ndarray), [aliases](#aliases),
+**See also:** [`ndarray`](#ndarray), [dynamic aliases](#dynamic-aliases),
 [array inspection](#inspection).
 
 <a id="low-level"></a>
