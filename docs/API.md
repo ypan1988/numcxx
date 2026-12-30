@@ -267,47 +267,8 @@ boolean indexing.
 [advanced fancy indexing](#fancy-indexing),
 [advanced boolean indexing](#mask-indexing), [errors](#errors).
 
-<a id="slicing"></a>
-### Basic slicing (`gslice_view`)
-
-Basic slicing is written like element access, but with at least one non-scalar
-basic selector (such as `slice` or `full_extent`). The result is a `gslice_view`:
-
-```cpp
-dmat A(4, 5);
-
-auto rows = A(slice{1, 3}, full_extent);    // rows 1 and 2; shape (2, 5)
-auto cols = A(full_extent, slice{0, 5, 2}); // columns 0, 2, 4
-auto row  = A(1, full_extent);              // rank reduction; shape (5)
-```
-
-Trailing selectors may be omitted and default to `full_extent`.
-
-#### Basic selectors
-
-- **Integer:** selects one coordinate. Integers support negative indexing in
-  NumCxx slicing. A full set of integer indices returns an element; a partial
-  set returns a view with trailing axes full.
-- **`full_extent`:** selects the entire axis. This is the preferred native
-  spelling; it is equivalent in meaning to `slice{}`.
-- **`slice`:** the high-level NumPy-style selector, with negative bounds,
-  negative steps, and clipping. It always retains the dimension.
-- **Native `submdspan` selectors:** `extent_slice`, `range_slice`, pair-like
-  values, and integral-constant values; see
-  [native selectors](#native-selectors).
-
-The selection can be packaged with `gslice(...)`:
-
-```cpp
-auto rows = A[gslice(slice{1, 3}, full_extent)];
-```
-
-This is equivalent to `A(slice{1, 3}, full_extent)`. A one-axis basic selection
-also accepts the direct form `A[slice{...}]`. On a rank-1 array, `A[i]` remains
-unchecked physical element access.
-
 <a id="slice"></a>
-#### `slice`
+### `slice`
 
 Member of the basic selector family used by `operator()` and `gslice(...)`.
 
@@ -371,6 +332,34 @@ when those types are integral constants.
 boolean expressions.
 
 **See also:** [`slice`](#slice), [advanced fancy indexing](#fancy-indexing).
+
+<a id="slicing"></a>
+### Basic slicing (`gslice_view`)
+
+Basic slicing is written like element access, but with at least one non-scalar
+basic selector (such as `slice` or `full_extent`). The result is a `gslice_view`:
+
+```cpp
+dmat A(4, 5);
+
+auto rows = A(slice{1, 3}, full_extent);    // rows 1 and 2; shape (2, 5)
+auto cols = A(full_extent, slice{0, 5, 2}); // columns 0, 2, 4
+auto row  = A(1, full_extent);              // rank reduction; shape (5)
+```
+
+`full_extent` selects the entire axis and is equivalent in meaning to `slice{}`.
+Trailing selectors may be omitted and default to `full_extent`. See
+[`slice`](#slice) and [native selectors](#native-selectors) for selector details.
+
+The selection can be packaged with `gslice(...)`:
+
+```cpp
+auto rows = A[gslice(slice{1, 3}, full_extent)];
+```
+
+This is equivalent to `A(slice{1, 3}, full_extent)`. A one-axis basic selection
+also accepts the direct form `A[slice{...}]`. On a rank-1 array, `A[i]` remains
+unchecked physical element access.
 
 <a id="fancy-indexing"></a>
 ### Advanced fancy indexing (`indirect_view`)
