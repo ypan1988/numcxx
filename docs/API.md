@@ -10,13 +10,13 @@
 <a id="overview"></a>
 ## Overview
 
-- [Array types and views](#array-types-and-views)
+- [`ndarray` class, type aliases, and views](#array-types-and-views)
 - [Indexing and slicing](#indexing-and-slicing)
 - [Member functions and operations](#member-functions-and-operations)
 - [Miscellaneous](#miscellaneous)
 
 <a id="array-types-and-views"></a>
-### Array types and views
+### `ndarray` class, type aliases, and views
 
 | Entry | Description |
 |---|---|
@@ -61,8 +61,7 @@
 | [NumPy-to-NumCxx syntax conversion](#numpy-to-numcxx-syntax-conversion) | common NumPy expressions and v0.1 equivalents |
 | [quick tour](#quick-tour) | short executable NumCxx example |
 
-<a id="array-classes"></a>
-## Array classes
+## `ndarray` class, type aliases, and views
 
 <a id="ndarray"></a>
 ### `ndarray<T, Extents, LayoutPolicy>`
@@ -118,7 +117,7 @@ dmat E = std::move(A);            // owning move
 [layout](#layout), [lifetime and assignment](#lifetime).
 
 <a id="aliases"></a>
-### `vec`, `mat`, `cube`, fixed-size types, and typed aliases
+### The dynamic, fixed-size, and typed aliases
 
 The short aliases use dynamic extents and `default_layout`:
 
