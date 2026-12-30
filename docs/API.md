@@ -757,8 +757,10 @@ bool all_positive = (A > 0.0).all();
 **See also:** [advanced boolean indexing](#mask-indexing),
 [expressions](#expressions).
 
+## Miscellaneous
+
 <a id="assignment"></a><a id="lifetime"></a>
-## Assignment, copies and lifetime
+### Assignment, copies and lifetime
 
 `ndarray` owns its elements. `gslice_view`, `indirect_view`, and `mask_view` are
 non-owning views over that storage. Keep the owner alive and do not reallocate,
@@ -784,7 +786,7 @@ expression or another view requires matching shapes and throws
 expression, see [aliasing and explicit evaluation](#aliasing).
 
 <a id="layout"></a>
-## Memory layout and configuration
+### Memory layout and configuration
 
 Each `ndarray` has a `LayoutPolicy`:
 
@@ -814,7 +816,7 @@ the test suite.
 [array inspection](#inspection).
 
 <a id="low-level"></a>
-## Owning-array interop
+### Owning-array interop
 
 The mdspan-oriented interface belongs only to an owning `ndarray`:
 
@@ -837,7 +839,7 @@ incorrect low-level interface. The public view API is logical element access,
 `numcxx` for interoperability with the `submdspan` selector model.
 
 <a id="errors"></a>
-## Errors and namespace
+### Errors and namespace
 
 All public names are in `namespace numcxx`.
 
@@ -894,7 +896,7 @@ using namespace numcxx;
 | `A * B` | `A * B` | Element-wise multiplication; array operands must have the same shape. |
 | `np.sum(A)` | `A.sum()` | Whole-array reduction; axis-based reductions are not in v0.1. |
 
-### Important differences
+#### Important differences
 
 - NumCxx uses `()` for multidimensional element access and slicing. `[]` is
   element access for rank-1 arrays; in C++23, comma-separated indices also
@@ -919,7 +921,7 @@ using namespace numcxx;
 [expressions](#expressions), [reductions](#reductions).
 
 <a id="quick-tour"></a>
-## Quick tour
+### Quick tour
 
 ```cpp
 #include <numcxx.h>
@@ -953,7 +955,7 @@ The three ideas used throughout this reference are:
    materializes an independent owning copy.**
 
 <a id="scope"></a>
-## Scope and compatibility notes
+### Scope and compatibility notes
 
 NumCxx v0.1 is a dense numeric array library providing creation, element
 access, basic slicing, advanced fancy indexing, advanced boolean indexing,
