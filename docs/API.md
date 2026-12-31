@@ -11,7 +11,7 @@
 ## Overview
 
 - [`ndarray` class and type aliases](#array-types-and-views)
-- [Selectors and views](#selectors-and-views)
+- [Slice specifiers and views](#selectors-and-views)
 - [Indexing and slicing](#indexing-and-slicing)
 - [Member functions and operations](#member-functions-and-operations)
 - [Miscellaneous](#miscellaneous)
@@ -26,11 +26,11 @@
 | [`vec_fixed` / `mat_fixed` / `cube_fixed`](#fixed-size-aliases) | rank-1, rank-2 and rank-3 compile-time-sized aliases for `ndarray` |
 
 <a id="selectors-and-views"></a>
-### Selectors and views
+### Slice specifiers and views
 
 | Entry | Description |
 |---|---|
-| [`slice`](#slice) | NumPy-style axis selector used by basic slicing and advanced fancy indexing |
+| [`slice`](#slice) | NumPy-style slice specifier used by basic slicing and advanced fancy indexing |
 | [`submdspan` native selectors](#native-selectors) | Native axis selectors used by basic slicing and advanced fancy indexing |
 | [`gslice_view`](#view-classes) | non-owning view produced by basic slicing |
 | [`indirect_view`](#view-classes) | non-owning view produced by advanced fancy indexing |
@@ -41,9 +41,9 @@
 
 | Entry | Description |
 |---|---|
-| [element access](#element-access) | `()` (multi-index); `[]` (rank-1; multi-index in C++23); `flat()` and `flat_unchecked()` |
+| [element access](#element-access) | `()` (multi-index); `[]` (rank-1 in C++20; multi-index since C++23); `flat()` and `flat_unchecked()` |
 | [basic slicing](#slicing) | NumPy-style `slice` and [`submdspan` native selectors](#native-selectors); produces a `gslice_view` |
-| [advanced fancy indexing](#fancy-indexing) | one or more `uvec` index vectors, optionally combined with basic-slicing selectors; produces an `indirect_view` |
+| [advanced fancy indexing](#fancy-indexing) | one or more `uvec` index vectors, optionally combined with basic-slicing specifiers; produces an `indirect_view` |
 | [advanced boolean indexing](#mask-indexing) | boolean expressions or byte masks; produces a `mask_view` |
 
 <a id="member-functions-and-operations"></a>
@@ -281,7 +281,8 @@ boolean indexing.
 <a id="slice"></a>
 ### `slice`
 
-Member of the basic selector family used by `operator()` and `gslice(...)`.
+Member of the basic slice-specifier family used by `operator()` and
+`gslice(...)`.
 
 ```cpp
 slice(start, stop, step = 1)
@@ -348,7 +349,8 @@ boolean expressions.
 ### Basic slicing (`gslice_view`)
 
 Basic slicing is written like element access, but with at least one non-scalar
-basic selector (such as `slice` or `full_extent`). The result is a `gslice_view`:
+basic slice specifier (such as `slice` or `full_extent`). The result is a
+`gslice_view`:
 
 ```cpp
 dmat A(4, 5);
@@ -359,8 +361,8 @@ auto row  = A(1, full_extent);              // rank reduction; shape (5)
 ```
 
 `full_extent` selects the entire axis and is equivalent in meaning to `slice{}`.
-Trailing selectors may be omitted and default to `full_extent`. See
-[`slice`](#slice) and [native selectors](#native-selectors) for selector details.
+Trailing specifiers may be omitted and default to `full_extent`. See
+[`slice`](#slice) and [native selectors](#native-selectors) for details.
 
 The selection can be packaged with `gslice(...)`:
 
