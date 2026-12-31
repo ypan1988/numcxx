@@ -10,22 +10,30 @@
 <a id="overview"></a>
 ## Overview
 
-- [`ndarray` class, type aliases, and views](#array-types-and-views)
+- [`ndarray` class and type aliases](#array-types-and-views)
+- [Selectors and views](#selectors-and-views)
 - [Indexing and slicing](#indexing-and-slicing)
 - [Member functions and operations](#member-functions-and-operations)
 - [Miscellaneous](#miscellaneous)
 
 <a id="array-types-and-views"></a>
-### `ndarray` class, type aliases, and views
+### `ndarray` class and type aliases
 
 | Entry | Description |
 |---|---|
 | [`ndarray`](#ndarray) | dense, owning N-dimensional array |
 | [`vec` / `mat` / `cube`](#dynamic-aliases) | rank-1, rank-2 and rank-3 dynamic aliases for `ndarray` |
 | [`vec_fixed` / `mat_fixed` / `cube_fixed`](#fixed-size-aliases) | rank-1, rank-2 and rank-3 compile-time-sized aliases for `ndarray` |
-| [`slice`](#slice) / [`submdspan` native selectors](#native-selectors) | NumPy-style and native axis selectors used by basic slicing and advanced fancy indexing |
-| [`gslice`](#slicing) / [`gslice_view`](#view-classes) | packaged basic slicing syntax and resulting non-owning view |
-| [`indirect`](#fancy-indexing) / [`indirect_view`](#view-classes) | packaged advanced fancy indexing syntax and resulting non-owning view |
+
+<a id="selectors-and-views"></a>
+### Selectors and views
+
+| Entry | Description |
+|---|---|
+| [`slice`](#slice) | NumPy-style axis selector used by basic slicing and advanced fancy indexing |
+| [`submdspan` native selectors](#native-selectors) | Native axis selectors used by basic slicing and advanced fancy indexing |
+| [`gslice_view`](#view-classes) | non-owning view produced by basic slicing |
+| [`indirect_view`](#view-classes) | non-owning view produced by advanced fancy indexing |
 | [`mask_view`](#view-classes) | non-owning result of a boolean-mask selection |
 
 <a id="indexing-and-slicing"></a>
