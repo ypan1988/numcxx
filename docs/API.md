@@ -267,16 +267,13 @@ boolean indexing.
 <a id="slice"></a>
 ### `slice`
 
-Member of the basic slice-specifier family used by `operator()` and
-`gslice(...)`.
+NumPy-style slice specifier used in basic slicing and advanced fancy indexing.
 
 ```cpp
 slice(start, stop, step = 1)
 ```
 
-`start` and `stop` are half-open: `start` is included and `stop` is excluded.
-`step` defaults to 1. Missing `start` or `stop` can be written as `{}` or
-`std::nullopt`.
+The interval is half-open: `start` is included and `stop` is excluded. `step` defaults to 1. Omitted `start` or `stop` values can be written as `{}` or `std::nullopt`. `slice` supports general basic slicing without requiring `submdspan` native selectors.
 
 | Form | Meaning |
 |---|---|
@@ -289,16 +286,11 @@ slice(start, stop, step = 1)
 | `slice{{}, {}, 2}` | every second element |
 | `slice{{}, {}, -1}` | whole dimension in reverse |
 
-Positive steps follow Python/NumPy clipping rules. Negative steps follow
+Positive steps follow NumPy clipping rules. Negative steps follow
 NumPy's reverse-slice rules and select in reverse order. A zero step is invalid
 and throws `std::invalid_argument` when the slice is applied.
 
-For example, `slice{8, 2, -2}` selects indices 8, 6, and 4, while
-`slice{2, 8, -2}` is empty because a negative step cannot traverse from 2 toward
-the exclusive boundary 8. An omitted negative-step stop (written as `{}`) means
-"before the first element", but an explicit negative stop such as `-1` is
-normalized as a negative index. Thus `slice{{}, {}, -1}` reverses the full
-dimension, while `slice{{}, -1, -1}` is empty.
+For example, `slice{8, 2, -2}` selects indices 8, 6, and 4, while `slice{2, 8, -2}` produces an empty selection because the negative step moves away from the exclusive stop boundary. For negative steps, an omitted `stop` (`{}`) represents the position before the first element, whereas an explicit negative `stop` is normalized relative to the dimension's length. Thus, `slice{{}, {}, -1}` reverses the entire dimension, while `slice{{}, -1, -1}` produces an empty selection.
 
 **Examples:**
 
@@ -308,8 +300,7 @@ auto reversed_cols = A(full_extent, slice{{}, {}, -1});
 auto every_other   = A(slice{0, 4}, slice{0, 5, 2});
 ```
 
-**See also:** [`full_extent`](#slicing), [native selectors](#native-selectors),
-[advanced fancy indexing](#fancy-indexing), [errors](#errors).
+**See also:** [native selectors](#native-selectors), [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [errors](#errors).
 
 <a id="native-selectors"></a>
 ### Native selectors from `submdspan`
