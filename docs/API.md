@@ -361,39 +361,39 @@ Index vectors are zero-based and bounds-checked. An empty index vector produces 
 <a id="mask-indexing"></a>
 ### Advanced boolean indexing (`mask_view`)
 
-Advanced boolean indexing selects elements for which a mask is true and returns
-a one-dimensional `mask_view`.
+Advanced boolean indexing selects elements for which a boolean condition or mask is true. The result is a non-owning, one-dimensional `mask_view`.
+
+**Examples:**
 
 ```cpp
 dmat A(4, 5);
+
 auto positives = A[A > 0.0];
 
-bmat mask(4, 5);            // byte array: zero is false, nonzero is true
+bmat mask(4, 5);
 auto selected = A[mask];
 ```
 
-The mask must contain the same number of elements as the array; a mismatch
-throws `std::invalid_argument`. The result is always one-dimensional, with
-elements in logical flattened order (`default_layout`). The operation supports
-rank-2 and higher arrays, explicit layouts, and reversed or strided source views.
-It is available on `ndarray`, `gslice_view`, `indirect_view`, and
-`mask_view`. Masking a `mask_view` further filters its current logical
-selection and still writes through to the original elements.
+Boolean masks use `unsigned char`, where zero represents false and nonzero represents true.
 
-A `mask_view` is non-owning. It supports element access, write-through
-assignment, expression operations, reductions, `.eval()`, and materialization
-into an owning array:
+The mask must have the same number of elements as the source array; otherwise, `std::invalid_argument` is thrown. Selected elements appear in logical flattened order (`default_layout`), regardless of the source's physical memory layout.
+
+Boolean indexing is also supported on existing views, allowing selections to be refined without copying the underlying data.
+
+Assignments through a `mask_view` modify the original elements:
 
 ```cpp
 dvec values = {1, 2, 3, 4};
-auto selected = values[values > 2.0];
-selected += 10.0;             // modifies the selected values in values
 
-dvec copy(selected);          // independent owning copy
+auto selected = values[values > 2.0];
+selected += 10.0; // values becomes {1, 2, 13, 14}
+
+dvec copy(selected); // Independent owning copy
 ```
 
-**See also:** [view classes](#view-classes), [expressions](#expressions),
-[reductions](#reductions), [lifetime](#lifetime).
+Use `.eval()` to explicitly materialize a selection as an owning array.
+
+**See also:** [view classes](#view-classes), [element-wise expressions](#expressions), [reductions](#reductions), [lifetime and assignment](#lifetime).
 
 ## Member functions and operations
 
