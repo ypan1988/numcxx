@@ -259,62 +259,32 @@ For details, see [basic slicing](#slicing), [advanced fancy indexing](#fancy-ind
 <a id="element-access"></a>
 ### Element access
 
-Member access is available on `ndarray`, `gslice_view`, `indirect_view`, and
-`mask_view` as applicable.
+Element access is available on `ndarray` and all view types.
 
-| Form | Meaning | Checked | Negative index |
+| Form | Meaning | Checked | Negative indices |
 |---|---|---|---|
-| `A(i, j, ...)` | multidimensional access, one index per selected axis | yes | yes |
-| `A[i, j, ...]`, C++23 | multidimensional access, one index per axis | no | no |
-| `A[i]`, rank-1 | physical linear access | no | no |
-| `A.flat(i)` | logical flattened access in `default_layout` order | yes | yes |
-| `A.flat_unchecked(i)` | logical flattened access in `default_layout` order | no | no |
+| `A(i, j, ...)` | Multidimensional element access | Yes | Yes |
+| `A[i, j, ...]` (C++23) or `A[i]` (rank-1) | Direct element access | No | No |
+| `A.flat(i)` | Logical flattened element access | Yes | Yes |
+| `A.flat_unchecked(i)` | Unchecked logical flattened access | No | No |
 
-Indexing is zero-based. `operator()` accepts negative indices, which count from
-the end of the corresponding axis:
+Indexing is zero-based. Negative indices count from the end of the corresponding axis:
 
 ```cpp
 A(1, 2) = 7.0;
-double x = A(-1, -1); // same as A(A.extent(0) - 1, A.extent(1) - 1)
+double x = A(-1, -1); // Last element along each axis
 ```
 
-If every supplied argument is an integer but fewer than `rank()` arguments are
-supplied, trailing axes are selected in full and the result is a view:
+When fewer scalar indices than the array's rank are supplied, the remaining axes are selected in full and the result is a view:
 
 ```cpp
-auto row = A(1);       // rank-1 view of row 1
-auto plane = cube(2);  // rank-2 view of plane 2
+auto row   = A(1);    // Select row 1
+auto plane = cube(2); // Select plane 2
 ```
 
-Scalar integer indices are integral types other than `bool`. Bounds are checked
-for partial scalar indexing as well as ordinary element access. A full set of
-scalar integers returns an element; fewer than `rank()` returns a view.
+`flat()` and `flat_unchecked()` access elements in logical `default_layout` order, regardless of physical storage layout or view mappings.
 
-`flat()` and `flat_unchecked()` use the **logical flattened order** of
-`default_layout`: for `layout_right`, the last axis varies fastest; for
-`layout_left`, the first axis varies fastest. This order is independent of the
-array's physical `LayoutPolicy` and independent of whether a view is reversed or
-indirect:
-
-```cpp
-ndarray<double, dextents<2>, layout_left> L(2, 3);
-auto first = L.flat(0); // logical (0, 0), not necessarily L.data()[0]
-```
-
-For a reversed, strided, or indirectly indexed view, `flat()` follows that view's own
-logical shape and coordinates.
-
-Before C++23, `A[i]` is element access only for rank-1 objects. With C++23
-multidimensional subscripting, `A[i, j, ...]` accesses an element on
-`ndarray`, `gslice_view`, and `indirect_view`; it takes exactly one index per
-axis and is unchecked, with no negative indices. `operator()` remains checked
-and supports negative indices. On higher-rank objects, single-argument `[]`
-forms are still used for basic slicing, advanced fancy indexing, and advanced
-boolean indexing.
-
-**See also:** [basic slicing](#slicing),
-[advanced fancy indexing](#fancy-indexing),
-[advanced boolean indexing](#mask-indexing), [errors](#errors).
+**See also:** [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [advanced boolean indexing](#mask-indexing), [errors](#errors).
 
 <a id="slicing"></a>
 ### Basic slicing (`gslice_view`)
