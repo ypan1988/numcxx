@@ -289,31 +289,29 @@ auto plane = cube(2); // Select plane 2
 <a id="slicing"></a>
 ### Basic slicing (`gslice_view`)
 
-Basic slicing is written like element access, but with at least one non-scalar
-basic slice specifier (such as `slice` or `full_extent`). The result is a
-`gslice_view`:
+Basic slicing selects elements along one or more axes using `slice`, native `submdspan` selectors, or scalar indices. The result is a non-owning `gslice_view`.
+
+**Examples:**
 
 ```cpp
 dmat A(4, 5);
 
-auto rows = A(slice{1, 3}, full_extent);    // rows 1 and 2; shape (2, 5)
-auto cols = A(full_extent, slice{0, 5, 2}); // columns 0, 2, 4
-auto row  = A(1, full_extent);              // rank reduction; shape (5)
+auto rows = A(slice{1, 3}, full_extent);    // Rows 1 and 2; shape (2, 5)
+auto cols = A(full_extent, slice{0, 5, 2}); // Columns 0, 2, and 4
+auto row  = A(1, full_extent);              // Row 1; shape (5)
 ```
 
-`full_extent` selects the entire axis and is equivalent in meaning to `slice{}`.
-Trailing specifiers may be omitted and default to `full_extent`. See
-[`slice`](#slice) and [native selectors](#native-selectors) for details.
+`full_extent` selects an entire axis, like `slice{}`. Omitted trailing selectors also default to `full_extent`. A scalar index removes the corresponding axis.
 
-The selection can be packaged with `gslice(...)`:
+Basic slicing can also use the `gslice(...)` wrapper with `operator[]`:
 
 ```cpp
 auto rows = A[gslice(slice{1, 3}, full_extent)];
 ```
 
-This is equivalent to `A(slice{1, 3}, full_extent)`. A one-axis basic selection
-also accepts the direct form `A[slice{...}]`. On a rank-1 array, `A[i]` remains
-unchecked physical element access.
+This is equivalent to `A(slice{1, 3}, full_extent)`. For a single slice, the shorter form `A[slice{...}]` is also supported.
+
+**See also:** [slice](#slice), [native selectors](#native-selectors), [advanced fancy indexing](#fancy-indexing), [view classes](#view-classes).
 
 <a id="fancy-indexing"></a>
 ### Advanced fancy indexing (`indirect_view`)
