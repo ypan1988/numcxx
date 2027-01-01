@@ -424,8 +424,6 @@ auto positives = refined[refined > 5];
 // Selects [6, 12, 13, 14]
 ```
 
-Slicing an `indirect_view` produces another `indirect_view`, preserving the indirect selection. A `mask_view` supports further boolean filtering but not basic slicing or fancy indexing.
-
 **See also:** [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [advanced boolean indexing](#mask-indexing), [lifetime and assignment](#lifetime).
 
 ## Member functions and operations
