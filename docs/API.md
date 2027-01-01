@@ -55,7 +55,6 @@
 | [creating arrays](#creating-arrays) | sized construction, initializer lists, copying expressions |
 | [array inspection](#inspection) | `.size()`, `.empty()`, `.extent()`, `.data()`, iterators |
 | [expressions](#expressions) | element-wise operators, functions, and assignment |
-| [`.eval()`](#eval) | materialize a view or lazy expression as an owning array |
 | [reductions](#reductions) | `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `argmin`, `argmax`, `any`, `all` |
 
 <a id="miscellaneous"></a>
@@ -251,9 +250,16 @@ Indexing and slicing produce non-owning views that reference elements of an exis
 | [`indirect_view`](#fancy-indexing) | Advanced fancy indexing | `A(uvec{3, 1}, full_extent)` | N-dimensional view |
 | [`mask_view`](#mask-indexing) | Boolean-mask indexing | `A[A > 0]` | One-dimensional view |
 
-Views support element access, write-through assignment, elementwise expressions, reductions, and explicit materialization into an owning array.
+Views support element access, write-through assignment, elementwise expressions, and reductions. Use `.eval()` or construct an `ndarray` from a view to create an independent owning array.
 
-For details, see [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), and [advanced boolean indexing](#mask-indexing).
+For example:
+
+```cpp
+auto view = A(slice{1, 3}, full_extent);
+auto copy = view.eval(); // Independent owning array
+```
+
+**See also:** [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [advanced boolean indexing](#mask-indexing), [lifetime and assignment](#lifetime).
 
 ## Indexing and slicing
 
@@ -452,7 +458,7 @@ from a nested list requires a rectangular list compatible with the extents.
 There are no `zeros`, `ones`, `eye`, or random-fill helpers in v0.1. To fill an
 already sized array, assign a scalar (`A = value`).
 
-**See also:** [`ndarray`](#ndarray), [`eval()`](#eval),
+**See also:** [`ndarray`](#ndarray), [view classes](#view-classes),
 [lifetime and assignment](#lifetime).
 
 <a id="inspection"></a>
@@ -611,30 +617,6 @@ dvec positive = A[A > 0.0];
 
 **See also:** [operators](#expressions), [reductions](#reductions),
 [advanced boolean indexing](#mask-indexing).
-
-<a id="eval"></a>
-### `.eval()`
-
-Member function of `gslice_view`, `indirect_view`, `mask_view`, and lazy value expressions.
-
-Materialize the view or expression as an owning array:
-
-```cpp
-dmat A = {{1, 2, 3}, {4, 5, 6}};
-auto view = A(slice{0, 2}, full_extent);
-dmat copy(view);              // owning copy by ndarray construction
-auto also_copy = view.eval(); // owning copy
-```
-
-The result of `.eval()` on any view is
-`ndarray<value_type, extents_type, default_layout>`. It preserves the view's
-extents type, including static extents and mixed static/dynamic extents. The
-result owns independent storage. A `mask_view` has `extents_type = dextents<1>`,
-so its owning result is a dynamic one-dimensional array; it can also be
-materialized by constructing an `ndarray` from it, as shown in
-[advanced boolean indexing](#mask-indexing).
-
-**See also:** [`ndarray`](#ndarray), [lifetime and assignment](#assignment).
 
 <a id="reductions"></a>
 ### Reductions
