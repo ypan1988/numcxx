@@ -312,12 +312,12 @@ auto rows = A[gslice(slice{1, 3}, full_extent)];
 
 This is equivalent to `A(slice{1, 3}, full_extent)`. For a single slice, the shorter form `A[slice{...}]` is also supported.
 
-**See also:** [slice](#slice), [native selectors](#native-selectors), [advanced fancy indexing](#fancy-indexing), [view classes](#view-classes).
+**See also:** [slice](#slice), [native selectors](#native-selectors), [composing views](#composing-views).
 
 <a id="fancy-indexing"></a>
 ### Advanced fancy indexing (`indirect_view`)
 
-Advanced fancy indexing selects elements along one or more axes using integer index vectors (`uvec`). The result is a non-owning `indirect_view`.
+Advanced fancy indexing selects elements along one or more axes using unsigned integer index vectors (`uvec`). The result is a non-owning `indirect_view`.
 
 **Examples:**
 
@@ -348,16 +348,10 @@ This is equivalent to `A(rows, full_extent)`. A single index vector can also be 
 auto selected = A[uvec{3, 1}];
 ```
 
-Selections can be refined using further indexing or slicing:
-
-```cpp
-auto selected = A(uvec{3, 1}, full_extent);
-auto refined  = selected(uvec{1, 0}, slice{0, 3}); // Shape (2, 3)
-```
-
 Index vectors are zero-based and bounds-checked. An empty index vector produces an empty selection along the corresponding axis.
 
-**See also:** [slice](#slice), [basic slicing](#slicing), [advanced boolean indexing](#mask-indexing), [view classes](#view-classes).
+**See also:** [slice](#slice), [basic slicing](#slicing), [composing views](#composing-views).
+
 
 <a id="mask-indexing"></a>
 ### Advanced boolean indexing (`mask_view`)
@@ -379,8 +373,6 @@ Boolean masks use `unsigned char`, where zero represents false and nonzero repre
 
 The mask must have the same number of elements as the source array; otherwise, `std::invalid_argument` is thrown. Selected elements appear in logical flattened order (`default_layout`), regardless of the source's physical memory layout.
 
-Boolean indexing is also supported on existing views, allowing selections to be refined without copying the underlying data.
-
 Assignments through a `mask_view` modify the original elements:
 
 ```cpp
@@ -392,9 +384,7 @@ selected += 10.0; // values becomes {1, 2, 13, 14}
 dvec copy(selected); // Independent owning copy
 ```
 
-Use `.eval()` to explicitly materialize a selection as an owning array.
-
-**See also:** [view classes](#view-classes), [element-wise expressions](#expressions), [reductions](#reductions), [lifetime and assignment](#lifetime).
+**See also:** [view classes](#view-classes), [composing views](#composing-views), [element-wise expressions](#expressions), [lifetime and assignment](#lifetime)
 
 <a id="composing-views"></a>
 ### Composing views
