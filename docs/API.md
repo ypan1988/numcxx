@@ -150,7 +150,7 @@ The `b*` aliases use `unsigned char` to represent logical values: zero is false 
 <a id="fixed-size-aliases"></a>
 ### `vec_fixed`, `mat_fixed`, and `cube_fixed`
 
-Fixed-size aliases use compile-time extents:
+Fixed-size aliases use compile-time extents (`extents` with all dimensions static):
 
 | Type | Equivalent |
 |---|---|
@@ -158,27 +158,20 @@ Fixed-size aliases use compile-time extents:
 | `mat_fixed<T, M, N>` | `ndarray<T, extents<M, N>, default_layout>` |
 | `cube_fixed<T, M, N, K>` | `ndarray<T, extents<M, N, K>, default_layout>` |
 
-The `vec_fixed`, `mat_fixed`, and `cube_fixed` templates accept arbitrary
-compile-time extents. Typed convenience aliases are provided for vector lengths
-2, 3, and 4; square matrices with extents (2, 2), (3, 3), and (4, 4); and
-cubes with extents (2, 2, 2), (3, 3, 3), and (4, 4, 4), for the families `f`,
-`d`, `i`, `u`, `cx_f`, and `cx_d`:
+These templates accept arbitrary compile-time extents. The following typed convenience aliases are also provided:
 
-```cpp
-dvec3      // vec_fixed<double, 3>
-fmat22     // mat_fixed<float, 2, 2>
-imat44     // mat_fixed<index_type, 4, 4>
-ucube333   // cube_fixed<size_type, 3, 3, 3>
-cx_dmat22  // mat_fixed<std::complex<double>, 2, 2>
-```
+| Element type | Vector | Matrix | Cube |
+|---|---|---|---|
+| `float` | `fvec2`, `fvec3`, `fvec4` | `fmat22`, `fmat33`, `fmat44` | `fcube222`, `fcube333`, `fcube444` |
+| `double` | `dvec2`, `dvec3`, `dvec4` | `dmat22`, `dmat33`, `dmat44` | `dcube222`, `dcube333`, `dcube444` |
+| `index_type` | `ivec2`, `ivec3`, `ivec4` | `imat22`, `imat33`, `imat44` | `icube222`, `icube333`, `icube444` |
+| `size_type` | `uvec2`, `uvec3`, `uvec4` | `umat22`, `umat33`, `umat44` | `ucube222`, `ucube333`, `ucube444` |
+| `std::complex<float>` | `cx_fvec2`, `cx_fvec3`, `cx_fvec4` | `cx_fmat22`, `cx_fmat33`, `cx_fmat44` | `cx_fcube222`, `cx_fcube333`, `cx_fcube444` |
+| `std::complex<double>` | `cx_dvec2`, `cx_dvec3`, `cx_dvec4` | `cx_dmat22`, `cx_dmat33`, `cx_dmat44` | `cx_dcube222`, `cx_dcube333`, `cx_dcube444` |
 
-For an explicit layout, use the `ndarray` template directly:
+The suffix specifies the compile-time extents: a single digit for vectors, two digits for square matrices, and three digits for cubes. For example, `dvec3` has extent `(3)`, `fmat22` has extents `(2, 2)`, and `ucube333` has extents `(3, 3, 3)`.
 
-```cpp
-using left_matrix = ndarray<double, dextents<2>, layout_left>;
-```
-
-**See also:** [`ndarray`](#ndarray), [layout](#layout).
+**See also:** [ndarray](#ndarray), [dynamic aliases](#dynamic-aliases), [memory layout](#layout).
 
 <a id="view-classes"></a>
 ### View classes
