@@ -122,7 +122,7 @@ dmat E = std::move(A);             // Move construction
 <a id="dynamic-aliases"></a>
 ### `vec`, `mat`, and `cube`
 
-Dynamic aliases use run-time extents:
+Dynamic aliases use runtime extents (`dextents`):
 
 | Type | Equivalent |
 |---|---|
@@ -130,8 +130,7 @@ Dynamic aliases use run-time extents:
 | `mat<T>` | `ndarray<T, dextents<2>, default_layout>` |
 | `cube<T>` | `ndarray<T, dextents<3>, default_layout>` |
 
-`vec<T>` is a general rank-1 array. It is not a special column vector, and
-NumCxx has no separate row-vector class.
+`vec<T>` is a general rank-1 array, independent of row-major or column-major layout. There is no distinction between row and column vectors.
 
 The following dynamic element-type aliases are defined:
 
@@ -146,8 +145,7 @@ The following dynamic element-type aliases are defined:
 | `std::complex<double>` | `cx_dvec` | `cx_dmat` | `cx_dcube` |
 
 `size_type` is `std::size_t` by default and `index_type` is `std::ptrdiff_t`.
-The `b*` arrays are byte arrays intended for logical values: zero means false
-and nonzero means true. They are also accepted as masks.
+The `b*` aliases use `unsigned char` to represent logical values: zero is false and nonzero is true. These arrays can also be used as boolean masks.
 
 <a id="fixed-size-aliases"></a>
 ### `vec_fixed`, `mat_fixed`, and `cube_fixed`
