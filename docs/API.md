@@ -244,11 +244,11 @@ Native range selectors use strict validation. Unlike `slice`, they do not clamp 
 
 Indexing and slicing produce non-owning views that reference elements of an existing array without copying them.
 
-| View | Selection | Result |
-|---|---|---|
-| [`gslice_view`](#slicing) | Basic slicing | N-dimensional view |
-| [`indirect_view`](#fancy-indexing) | Advanced fancy indexing | N-dimensional view |
-| [`mask_view`](#mask-indexing) | Boolean-mask indexing | One-dimensional view |
+| View | Selection | Example | Result |
+|---|---|---|---|
+| [`gslice_view`](#slicing) | Basic slicing | `A(slice{1, 3}, full_extent)` | N-dimensional view |
+| [`indirect_view`](#fancy-indexing) | Advanced fancy indexing | `A(uvec{3, 1}, full_extent)` | N-dimensional view |
+| [`mask_view`](#mask-indexing) | Boolean-mask indexing | `A[A > 0]` | One-dimensional view |
 
 Views support element access, write-through assignment, elementwise expressions, reductions, and explicit materialization into an owning array.
 
