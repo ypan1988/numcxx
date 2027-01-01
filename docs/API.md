@@ -242,31 +242,17 @@ Native range selectors use strict validation. Unlike `slice`, they do not clamp 
 <a id="view-classes"></a>
 ### View classes
 
-| Type | Created by | Meaning |
+Indexing and slicing produce non-owning views that reference elements of an existing array without copying them.
+
+| View | Selection | Result |
 |---|---|---|
-| `gslice_view` | basic slicing with `()`, `slice`, `gslice`, or a single-slice `[]` | non-owning view of a regular subarray |
-| `indirect_view` | advanced fancy indexing with `indirect`, index vectors, or `A[uvec]` | non-owning view of discrete/mixed selections |
-| `mask_view` | advanced boolean indexing with `A[mask]` | non-owning one-dimensional selection of masked elements |
+| [`gslice_view`](#slicing) | Basic slicing | N-dimensional view |
+| [`indirect_view`](#fancy-indexing) | Advanced fancy indexing | N-dimensional view |
+| [`mask_view`](#mask-indexing) | Boolean-mask indexing | One-dimensional view |
 
-All three are views over storage owned elsewhere. They support element access,
-`flat()/flat_unchecked()`, whole-array reductions, write-through assignment,
-expression operations, and [`.eval()`](#eval). Any view can also be
-materialized by constructing an `ndarray` from it.
+Views support element access, write-through assignment, elementwise expressions, reductions, and explicit materialization into an owning array.
 
-Views are created only by array indexing and slicing. Their internal descriptors
-are not public constructor inputs. A view is a logical handle, not an `mdspan`:
-it deliberately exposes no backing mdspan, accessor, data handle, stride, or
-reversal metadata. Those concepts cannot describe a view that reverses axes or
-maps coordinates individually. Use element access, `flat()`, and `.eval()`.
-
-View handles use shallow const semantics, like `std::mdspan` and `std::span`: a
-`const` view object can still modify its referenced elements. Use a view whose
-element type is const, such as a view obtained from a `const ndarray`, for
-read-only access. An owning `const ndarray` is read-only.
-
-**See also:** [basic slicing](#slicing),
-[advanced fancy indexing](#fancy-indexing),
-[advanced boolean indexing](#mask-indexing), [lifetime](#lifetime).
+For details, see [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), and [advanced boolean indexing](#mask-indexing).
 
 ## Indexing and slicing
 
