@@ -173,6 +173,44 @@ The suffix specifies the compile-time extents: a single digit for vectors, two d
 
 **See also:** [ndarray](#ndarray), [dynamic aliases](#dynamic-aliases), [memory layout](#layout).
 
+<a id="slice"></a>
+### `slice`
+
+NumPy-style slice specifier used in basic slicing and advanced fancy indexing.
+
+```cpp
+slice(start, stop, step = 1)
+```
+
+The interval is half-open: `start` is included and `stop` is excluded. `step` defaults to 1. Omitted `start` or `stop` values can be written as `{}` or `std::nullopt`. `slice` supports general basic slicing without requiring `submdspan` native selectors.
+
+| Form | Meaning |
+|---|---|
+| `slice{}` | whole dimension |
+| `slice{1, 5}` | elements 1, 2, 3, 4 |
+| `slice{0, 10, 2}` | elements 0, 2, 4, 6, 8 |
+| `slice{-3, {}}` | the last three elements |
+| `slice{{}, 5}` | from the beginning up to, but not including, 5 |
+| `slice{2, {}}` | from element 2 to the end |
+| `slice{{}, {}, 2}` | every second element |
+| `slice{{}, {}, -1}` | whole dimension in reverse |
+
+Positive steps follow NumPy clipping rules. Negative steps follow
+NumPy's reverse-slice rules and select in reverse order. A zero step is invalid
+and throws `std::invalid_argument` when the slice is applied.
+
+For example, `slice{8, 2, -2}` selects indices 8, 6, and 4, while `slice{2, 8, -2}` produces an empty selection because the negative step moves away from the exclusive stop boundary. For negative steps, an omitted `stop` (`{}`) represents the position before the first element, whereas an explicit negative `stop` is normalized relative to the dimension's length. Thus, `slice{{}, {}, -1}` reverses the entire dimension, while `slice{{}, -1, -1}` produces an empty selection.
+
+**Examples:**
+
+```cpp
+auto reversed_rows = A(slice{{}, {}, -1}, full_extent);
+auto reversed_cols = A(full_extent, slice{{}, {}, -1});
+auto every_other   = A(slice{0, 4}, slice{0, 5, 2});
+```
+
+**See also:** [native selectors](#native-selectors), [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [errors](#errors).
+
 <a id="view-classes"></a>
 ### View classes
 
@@ -263,44 +301,6 @@ boolean indexing.
 **See also:** [basic slicing](#slicing),
 [advanced fancy indexing](#fancy-indexing),
 [advanced boolean indexing](#mask-indexing), [errors](#errors).
-
-<a id="slice"></a>
-### `slice`
-
-NumPy-style slice specifier used in basic slicing and advanced fancy indexing.
-
-```cpp
-slice(start, stop, step = 1)
-```
-
-The interval is half-open: `start` is included and `stop` is excluded. `step` defaults to 1. Omitted `start` or `stop` values can be written as `{}` or `std::nullopt`. `slice` supports general basic slicing without requiring `submdspan` native selectors.
-
-| Form | Meaning |
-|---|---|
-| `slice{}` | whole dimension |
-| `slice{1, 5}` | elements 1, 2, 3, 4 |
-| `slice{0, 10, 2}` | elements 0, 2, 4, 6, 8 |
-| `slice{-3, {}}` | the last three elements |
-| `slice{{}, 5}` | from the beginning up to, but not including, 5 |
-| `slice{2, {}}` | from element 2 to the end |
-| `slice{{}, {}, 2}` | every second element |
-| `slice{{}, {}, -1}` | whole dimension in reverse |
-
-Positive steps follow NumPy clipping rules. Negative steps follow
-NumPy's reverse-slice rules and select in reverse order. A zero step is invalid
-and throws `std::invalid_argument` when the slice is applied.
-
-For example, `slice{8, 2, -2}` selects indices 8, 6, and 4, while `slice{2, 8, -2}` produces an empty selection because the negative step moves away from the exclusive stop boundary. For negative steps, an omitted `stop` (`{}`) represents the position before the first element, whereas an explicit negative `stop` is normalized relative to the dimension's length. Thus, `slice{{}, {}, -1}` reverses the entire dimension, while `slice{{}, -1, -1}` produces an empty selection.
-
-**Examples:**
-
-```cpp
-auto reversed_rows = A(slice{{}, {}, -1}, full_extent);
-auto reversed_cols = A(full_extent, slice{{}, {}, -1});
-auto every_other   = A(slice{0, 4}, slice{0, 5, 2});
-```
-
-**See also:** [native selectors](#native-selectors), [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [errors](#errors).
 
 <a id="native-selectors"></a>
 ### Native selectors from `submdspan`
