@@ -24,6 +24,7 @@
 | [`ndarray`](#ndarray) | dense, owning N-dimensional array |
 | [`vec` / `mat` / `cube`](#dynamic-aliases) | rank-1, rank-2 and rank-3 aliases of `ndarray` with runtime extents (using `dextents`) |
 | [`vec_fixed` / `mat_fixed` / `cube_fixed`](#fixed-size-aliases) | rank-1, rank-2 and rank-3 aliases of `ndarray` with compile-time extents (using `extents` with all extents static) |
+| [Operators](#operators) | element-wise arithmetic, comparisons, logical operations, and compound assignment |
 
 <a id="selectors-and-views"></a>
 ### Slice specifiers and views
@@ -172,6 +173,72 @@ These templates accept arbitrary compile-time extents. The following typed conve
 The suffix specifies the compile-time extents: a single digit for vectors, two digits for square matrices, and three digits for cubes. For example, `dvec3` has extent `(3)`, `fmat22` has extents `(2, 2)`, and `ucube333` has extents `(3, 3, 3)`.
 
 **See also:** [ndarray](#ndarray), [dynamic aliases](#dynamic-aliases), [memory layout](#layout).
+
+<a id="operators"></a>
+### Operators
+
+Operators work element by element on arrays, views, and expressions.
+Binary operators also accept a scalar on either side. For example, `A + B`
+adds corresponding elements, and `2.0 * A` multiplies each element of `A` by
+2. The `*` operator is element-wise multiplication, not matrix multiplication.
+
+| Operators | Description |
+|---|---|
+| `+`, `-`, `*`, `/` | Element-wise addition, subtraction, multiplication, and division |
+| `%` | Element-wise remainder (for integral element types) |
+| `&`, `\|`, `^`, `<<`, `>>` | Element-wise bitwise operations (for integral element types) |
+| `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare corresponding elements |
+| `&&`, `\|\|` | Apply logical AND or OR to corresponding elements |
+| Unary `+`, `-`, `~`, `!` | Apply unary plus, negation, bitwise complement, or logical NOT |
+| `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `\|=`, `^=`, `<<=`, `>>=` | Assignment and element-wise compound assignment |
+
+Element-wise operations between arrays, views, or expressions require matching
+shapes: the same rank and extent along every axis. Scalar operands are applied
+to every element. Broadcasting between non-scalar operands is not supported. A
+shape mismatch is checked when the expression is formed or assigned and throws
+`std::invalid_argument`.
+
+For binary operations, operands with different element types use a common type
+when one is available, and the operation must be valid for that type.
+Arithmetic, remainder, and bitwise operations return that common type;
+comparisons and logical operations produce `bool` values. For example, an
+integer array combined with a `double` scalar produces `double` arithmetic
+results. Remainder and bitwise operators still require element types for which
+those operations are valid.
+
+Comparisons and logical operations produce lazy expressions whose elements
+have type `bool`; logical NOT (`!`) does too. You can use a comparison expression
+as a boolean mask, for example `A[A > 0.0]`. Relational comparisons on complex
+values order the real parts first, then the imaginary parts. For floating-point
+values, exact equality tests exact equality; use it when that is the comparison
+you intend.
+
+Element-wise operators produce lazy expressions. Their values are calculated
+when read, reduced, or assigned to an array or view. An expression such as
+`A + B * C` does not create an owning array for each intermediate result.
+Assigning it to a new array creates an owning result; assigning it to an existing
+array or view writes into that destination. Expressions refer to their input
+arrays and views, so keep those operands alive and do not reassign, move, or
+reallocate them before evaluation. See [element-wise expressions](#expressions)
+for lifetime details and [aliasing and explicit evaluation](#aliasing) for
+overlapping assignments.
+
+```cpp
+dmat A = {{1, 2}, {3, 4}};
+dmat B = {{5, 6}, {7, 8}};
+dmat C = {{1, 2}, {3, 4}};
+
+auto scaled = 2.0 * A;                    // lazy expression
+dmat elementwise_product = A * B;         // element-wise multiplication
+dmat result = A + B * C;                  // owning array
+result += A;                              // update result in place
+auto positive = result > 0.0;             // bool-valued expression
+auto selected = result[positive];         // write-through mask view
+```
+
+**See also:** [`ndarray`](#ndarray), [element-wise expressions](#expressions),
+[aliasing and explicit evaluation](#aliasing), [advanced boolean indexing](#mask-indexing),
+[reductions](#reductions).
 
 <a id="slice"></a>
 ### `slice`
@@ -494,21 +561,9 @@ Shape queries work on all owning arrays and views. `data()`, `stride()`,
 <a id="expressions"></a>
 ### Element-wise expressions
 
-Operators and element-wise functions apply to `ndarray`, views, and nested
-expressions. Scalars are accepted on either side of binary operations.
-
-| Operators | Meaning |
-|---|---|
-| `+`, `-`, `*`, `/`, `%` | element-wise arithmetic |
-| `&`, `\|`, `^`, `<<`, `>>` | bitwise operations on integral arrays |
-| `==`, `!=`, `<`, `<=`, `>`, `>=` | element-wise comparison |
-| `&&`, `\|\|` | element-wise logical AND / OR |
-| unary `+`, `-`, `~`, `!` | element-wise unary operations |
-
-`*` is multiplication of corresponding elements, **not** matrix multiplication.
-Array operands must have identical shapes; v0.1 has no broadcasting and no
-matrix product. Comparisons and logical operators produce boolean expressions
-that can be used as masks.
+Element-wise functions apply to `ndarray`, views, and nested expressions.
+Operators and their operand rules are summarized in [Operators](#operators).
+Scalars can be used on either side of binary operations.
 
 Expressions are lazy: an expression node refers to its operands. Keep the
 operands alive and do not reassign or move them until the expression is
@@ -615,7 +670,7 @@ dmat B = sqrt(A) + pow(A, 2);
 dvec positive = A[A > 0.0];
 ```
 
-**See also:** [operators](#expressions), [reductions](#reductions),
+**See also:** [Operators](#operators), [reductions](#reductions),
 [advanced boolean indexing](#mask-indexing).
 
 <a id="reductions"></a>
