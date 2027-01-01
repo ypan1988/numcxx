@@ -45,6 +45,7 @@
 | [basic slicing](#slicing) | NumPy-style `slice` and [`submdspan` native selectors](#native-selectors); produces a `gslice_view` |
 | [advanced fancy indexing](#fancy-indexing) | one or more `uvec` index vectors, optionally combined with basic-slicing specifiers; produces an `indirect_view` |
 | [advanced boolean indexing](#mask-indexing) | boolean expressions or byte masks; produces a `mask_view` |
+| [composing views](#composing-views)|Apply further selections to existing views |
 
 <a id="member-functions-and-operations"></a>
 ### Member functions and operations
@@ -394,6 +395,48 @@ dvec copy(selected); // Independent owning copy
 Use `.eval()` to explicitly materialize a selection as an owning array.
 
 **See also:** [view classes](#view-classes), [element-wise expressions](#expressions), [reductions](#reductions), [lifetime and assignment](#lifetime).
+
+<a id="composing-views"></a>
+### Composing views
+
+Views can be further indexed to refine a selection without copying the underlying data. Each new selection is relative to the current view, and the result continues to reference the original array.
+
+The resulting view type depends on the source view and the indexing operation:
+
+| Source view | Basic slicing | Advanced fancy indexing | Boolean indexing |
+|---|---|---|---|
+| `gslice_view` | `gslice_view` | `indirect_view` | `mask_view` |
+| `indirect_view` | `indirect_view` | `indirect_view` | `mask_view` |
+| `mask_view` | Not supported | Not supported | `mask_view` |
+
+**Examples:**
+
+```cpp
+imat A = {
+    {0, 1, 2, 3},
+    {4, 5, 6, 7},
+    {8, 9, 10, 11},
+    {12, 13, 14, 15}
+};
+
+// Basic slicing followed by fancy indexing.
+auto rows = A(slice{1, 4}, full_extent);
+auto selected = rows(uvec{2, 0}, full_extent);
+// Selects rows 3 and 1 of A.
+
+// Fancy indexing followed by basic slicing.
+auto fancy = A(uvec{3, 1}, full_extent);
+auto refined = fancy(slice{{}, {}, -1}, slice{0, 3});
+// Selects [[4, 5, 6], [12, 13, 14]]
+
+// Boolean indexing of an existing view.
+auto positives = refined[refined > 5];
+// Selects [6, 12, 13, 14]
+```
+
+Slicing an `indirect_view` produces another `indirect_view`, preserving the indirect selection. A `mask_view` supports further boolean filtering but not basic slicing or fancy indexing.
+
+**See also:** [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [advanced boolean indexing](#mask-indexing), [lifetime and assignment](#lifetime).
 
 ## Member functions and operations
 
