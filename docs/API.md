@@ -31,10 +31,10 @@
 | Entry | Description |
 |---|---|
 | [`slice`](#slice) | NumPy-style slice specifier used by basic slicing and advanced fancy indexing |
-| [`submdspan` native selectors](#native-selectors) | Native axis selectors used by basic slicing and advanced fancy indexing |
-| [`gslice_view`](#view-classes) | non-owning view produced by basic slicing |
-| [`indirect_view`](#view-classes) | non-owning view produced by advanced fancy indexing |
-| [`mask_view`](#view-classes) | non-owning result of a boolean-mask selection |
+| [`submdspan` native selectors](#native-selectors) | Native axis selectors from `submdspan`, supported in basic slicing and advanced fancy indexing |
+| [`gslice_view`](#view-classes) | Non-owning multidimensional view produced by basic slicing |
+| [`indirect_view`](#view-classes) | Non-owning multidimensional view produced by advanced fancy indexing  |
+| [`mask_view`](#view-classes) | Non-owning one-dimensional view produced by boolean-mask indexing |
 
 <a id="indexing-and-slicing"></a>
 ### Indexing and slicing
