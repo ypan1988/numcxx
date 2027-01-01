@@ -257,6 +257,18 @@ TEST(IndirectViewIxTest, 1DArraySelection) {
   EXPECT_EQ(v(1), 222);
 }
 
+TEST(IndirectViewIxTest, NegativeStepSliceComposesWithFancySelection) {
+  ivec v = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+  auto selected = v[uvec{8, 3, 6, 1}];
+  auto sub = selected(slice(3, 0, -2));
+
+  ASSERT_EQ(sub.size(), 2);
+  EXPECT_EQ(sub(0), 1);
+  EXPECT_EQ(sub(1), 3);
+  sub(0) = 101;
+  EXPECT_EQ(v(1), 101);
+}
+
 TEST(IndirectViewIxTest, 3DMixedScalarDiscreteAndSlice) {
   ndarray<int, dextents<3>> cube(2, 4, 5);
   for (size_type i = 0; i < 2; ++i)

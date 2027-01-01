@@ -307,6 +307,13 @@ Positive steps follow Python/NumPy clipping rules. Negative steps follow
 NumPy's reverse-slice rules and select in reverse order. A zero step is invalid
 and throws `std::invalid_argument` when the slice is applied.
 
+For example, `slice{8, 2, -2}` selects indices 8, 6, and 4, while
+`slice{2, 8, -2}` is empty because a negative step cannot traverse from 2 toward
+the exclusive boundary 8. An omitted negative-step stop (written as `{}`) means
+"before the first element", but an explicit negative stop such as `-1` is
+normalized as a negative index. Thus `slice{{}, {}, -1}` reverses the full
+dimension, while `slice{{}, -1, -1}` is empty.
+
 **Examples:**
 
 ```cpp

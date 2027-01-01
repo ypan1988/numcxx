@@ -217,6 +217,84 @@ TEST_F(SlicingTest, ReverseStrideTwo) {
   EXPECT_EQ(v(0, 2), 0);
 }
 
+TEST(NegativeSliceSemanticsTest, NumPyStartStopStepExamples) {
+  dvec a = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+
+  auto forward = a(slice(2, 8, 2));
+  ASSERT_EQ(forward.size(), 3);
+  EXPECT_EQ(forward(0), 2);
+  EXPECT_EQ(forward(1), 4);
+  EXPECT_EQ(forward(2), 6);
+
+  auto reverse = a(slice(8, 2, -2));
+  ASSERT_EQ(reverse.size(), 3);
+  EXPECT_EQ(reverse(0), 8);
+  EXPECT_EQ(reverse(1), 6);
+  EXPECT_EQ(reverse(2), 4);
+
+  EXPECT_TRUE(a(slice(2, 8, -2)).empty());
+  EXPECT_TRUE(a(slice(8, 2, 1)).empty());
+  EXPECT_TRUE(a(slice(5, 5, 1)).empty());
+  EXPECT_TRUE(a(slice(5, 5, -1)).empty());
+
+  auto long_reverse = a(slice(9, 0, -1));
+  ASSERT_EQ(long_reverse.size(), 9);
+  for (size_type i = 0; i < long_reverse.size(); ++i)
+    EXPECT_EQ(long_reverse(i), 9 - static_cast<int>(i));
+}
+
+TEST(NegativeSliceSemanticsTest, NegativeIndicesAndOmittedBounds) {
+  dvec a = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+
+  auto negative_start = a(slice(-2, 2, -2));
+  ASSERT_EQ(negative_start.size(), 3);
+  EXPECT_EQ(negative_start(0), 8);
+  EXPECT_EQ(negative_start(1), 6);
+  EXPECT_EQ(negative_start(2), 4);
+
+  auto negative_bounds = a(slice(-1, -8, -2));
+  ASSERT_EQ(negative_bounds.size(), 4);
+  EXPECT_EQ(negative_bounds(0), 9);
+  EXPECT_EQ(negative_bounds(1), 7);
+  EXPECT_EQ(negative_bounds(2), 5);
+  EXPECT_EQ(negative_bounds(3), 3);
+
+  auto full_reverse = a(slice({}, {}, -1));
+  ASSERT_EQ(full_reverse.size(), 10);
+  EXPECT_EQ(full_reverse(0), 9);
+  EXPECT_EQ(full_reverse(9), 0);
+
+  auto full_reverse_stride = a(slice({}, {}, -2));
+  ASSERT_EQ(full_reverse_stride.size(), 5);
+  EXPECT_EQ(full_reverse_stride(0), 9);
+  EXPECT_EQ(full_reverse_stride(4), 1);
+
+  EXPECT_TRUE(a(slice({}, -1, -1)).empty());
+  EXPECT_TRUE(a(slice(0, 9, -1)).empty());
+}
+
+TEST(NegativeSliceSemanticsTest, SliceCompositionAndMultidimensionalSelection) {
+  dvec a = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+  auto reversed = a(slice({}, {}, -1));
+  auto reversed_twice = reversed(slice({}, {}, -1));
+  ASSERT_EQ(reversed_twice.size(), 10);
+  for (size_type i = 0; i < reversed_twice.size(); ++i)
+    EXPECT_EQ(reversed_twice(i), i);
+  EXPECT_TRUE(reversed(slice(2, 8, -2)).empty());
+
+  dmat m = {{0, 1, 2, 3, 4},
+            {5, 6, 7, 8, 9},
+            {10, 11, 12, 13, 14},
+            {15, 16, 17, 18, 19}};
+  auto sub = m(slice(3, 0, -2), slice(4, 0, -2));
+  ASSERT_EQ(sub.extent(0), 2);
+  ASSERT_EQ(sub.extent(1), 2);
+  EXPECT_EQ(sub(0, 0), 19);
+  EXPECT_EQ(sub(0, 1), 17);
+  EXPECT_EQ(sub(1, 0), 9);
+  EXPECT_EQ(sub(1, 1), 7);
+}
+
 // ----------------------------------------------------------------------------
 // Mixed slicing
 // ----------------------------------------------------------------------------
