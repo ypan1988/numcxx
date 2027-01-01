@@ -211,6 +211,34 @@ auto every_other   = A(slice{0, 4}, slice{0, 5, 2});
 
 **See also:** [native selectors](#native-selectors), [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [errors](#errors).
 
+<a id="native-selectors"></a>
+### Native selectors from `submdspan`
+
+The following `submdspan` native selectors are supported in basic slicing and advanced fancy indexing, in addition to `slice`:
+
+| Selector | Meaning |
+|---|---|
+| scalar integer (including integral constants) | Select one element and remove the corresponding axis |
+| `full_extent` | Select the complete axis |
+| pair-like value | Two-element forward range; supported types include `std::pair`, `std::array<T, 2>`, `std::tuple<T, U>`, and other tuple-protocol types |
+| `extent_slice{offset, count, stride}` | Select `count` elements starting at `offset`, with stride `stride` |
+| `range_slice{first, last, stride}` | Select elements in the half-open range `[first, last)`, with stride `stride` |
+
+For valid forward selections, native range selectors have equivalent `slice` expressions:
+
+| Native selector | Equivalent `slice` |
+|---|---|
+| `full_extent` | `slice{}` |
+| `std::pair{1, 4}` | `slice{1, 4}` |
+| `extent_slice{1, 3, 2}` | `slice{1, 6, 2}` |
+| `range_slice{1, 5, 2}` | `slice{1, 5, 2}` |
+
+Native range selectors use strict validation. Unlike `slice`, they do not clamp out-of-range boundaries or support reverse traversal. Negative bounds, zero or negative strides, reversed ranges, and out-of-bounds selections throw `std::invalid_argument`.
+
+`bool` is not accepted as a scalar index; booleans are reserved for masks and boolean expressions.
+
+**See also:** [slice](#slice), [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing).
+
 <a id="view-classes"></a>
 ### View classes
 
@@ -301,33 +329,6 @@ boolean indexing.
 **See also:** [basic slicing](#slicing),
 [advanced fancy indexing](#fancy-indexing),
 [advanced boolean indexing](#mask-indexing), [errors](#errors).
-
-<a id="native-selectors"></a>
-### Native selectors from `submdspan`
-
-NumCxx accepts the following native selectors from the `submdspan` selector
-family in addition to `slice`:
-
-| Selector | Meaning |
-|---|---|
-| scalar integer | index one element and remove that axis |
-| `full_extent` | select the complete axis |
-| integral constant | compile-time scalar index or extent information |
-| `extent_slice<Offset, Extent, Stride>{offset, count, stride}` | select `count` elements at `offset`, with stride `stride` |
-| `range_slice<First, Last, Stride>{first, last, stride}` | forward half-open range `[first, last)` with stride `stride` |
-| pair-like value | two-element forward range; supported types include `std::pair`, `std::array<T, 2>`, `std::tuple<T, U>`, and other tuple-protocol types |
-
-These selectors are forward-only and use strict range semantics. Unlike
-`slice`, they do not clamp or reverse. Negative bounds, zero/negative strides,
-reversed ranges, and out-of-bounds selections throw `std::invalid_argument`.
-`std::pair{1, 4}` is equivalent to `slice{1, 4}` only for a valid forward
-range. An `extent_slice` preserves its compile-time extent and stride types
-when those types are integral constants.
-
-`bool` is not accepted as a scalar index; booleans are reserved for masks and
-boolean expressions.
-
-**See also:** [`slice`](#slice), [advanced fancy indexing](#fancy-indexing).
 
 <a id="slicing"></a>
 ### Basic slicing (`gslice_view`)
