@@ -22,8 +22,8 @@
 | Entry | Description |
 |---|---|
 | [`ndarray`](#ndarray) | dense, owning N-dimensional array |
-| [`vec` / `mat` / `cube`](#dynamic-aliases) | rank-1, rank-2 and rank-3 dynamic aliases for `ndarray` |
-| [`vec_fixed` / `mat_fixed` / `cube_fixed`](#fixed-size-aliases) | rank-1, rank-2 and rank-3 compile-time-sized aliases for `ndarray` |
+| [`vec` / `mat` / `cube`](#dynamic-aliases) | rank-1, rank-2 and rank-3 aliases of `ndarray` with runtime extents (using `dextents`) |
+| [`vec_fixed` / `mat_fixed` / `cube_fixed`](#fixed-size-aliases) | rank-1, rank-2 and rank-3 aliases of `ndarray` with compile-time extents (using `extents` with all extents static) |
 
 <a id="selectors-and-views"></a>
 ### Slice specifiers and views
