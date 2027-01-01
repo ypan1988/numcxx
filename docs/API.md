@@ -82,7 +82,10 @@ Dense, owning multidimensional array backed by `mdarray`. Each `ndarray` owns co
 | `Extents` | Rank and dimensions: `dextents<Rank>` for fully dynamic extents, or `extents<Dims...>` for static or mixed extents |
 | `LayoutPolicy` | Memory layout: `layout_right` (row-major, C-style) or `layout_left` (column-major, Fortran-style); defaults to [`default_layout`](#layout) |
 
-The aliases `vec`, `mat`, and `cube` provide convenient rank-1, rank-2, and rank-3 arrays with runtime extents; see [dynamic aliases](#dynamic-aliases).
+The aliases `vec`, `mat`, and `cube` provide rank-1, rank-2, and rank-3 arrays
+with runtime extents, while `vec_fixed`, `mat_fixed`, and `cube_fixed` provide
+corresponding arrays with compile-time extents; see [dynamic aliases](#dynamic-aliases)
+and [fixed-size aliases](#fixed-size-aliases).
 
 **Constructors:**
 
@@ -95,7 +98,7 @@ The aliases `vec`, `mat`, and `cube` provide convenient rank-1, rank-2, and rank
 | `ndarray(const ndarray&)` | Deep copy |
 | `ndarray(ndarray&&)` | Move construction |
 
-An existing array can be filled by assigning a scalar (`A = 0.0`). Assignment from a view or value expression requires matching shapes. Assignment from another `ndarray` of the same type uses ordinary copy or move assignment.
+An existing array can be filled by assigning a scalar (e.g., `A = 0.0`). Assignment from a view or value expression requires matching shapes. Assignment from another `ndarray` of the same type uses ordinary copy or move assignment.
 
 Nested initializer lists are interpreted in logical axis order, independently of the physical memory layout. The outermost list corresponds to axis 0, the next level to axis 1, and so on. Jagged or empty initializer lists are rejected with `std::invalid_argument`. For arrays with compile-time extents, the initializer list must also match the specified shape.
 
@@ -114,7 +117,7 @@ dmat D = A;                        // Deep copy
 dmat E = std::move(A);             // Move construction
 ```
 
-**See also:** [dynamic aliases](#dynamic-aliases), [creating arrays](#creating-arrays), [memory layout](#layout), [lifetime and assignment](#lifetime).
+**See also:** [dynamic aliases](#dynamic-aliases), [fixed-size aliases](#fixed-size-aliases), [creating arrays](#creating-arrays), [memory layout](#layout), [lifetime and assignment](#lifetime).
 
 <a id="dynamic-aliases"></a>
 ### `vec`, `mat`, and `cube`
