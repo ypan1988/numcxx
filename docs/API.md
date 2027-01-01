@@ -289,7 +289,7 @@ auto plane = cube(2); // Select plane 2
 <a id="slicing"></a>
 ### Basic slicing (`gslice_view`)
 
-Basic slicing selects elements along one or more axes using `slice`, native `submdspan` selectors, or scalar indices. The result is a non-owning `gslice_view`.
+Basic slicing selects elements along one or more axes using `slice`, `submdspan` native selectors, or scalar indices. The result is a non-owning `gslice_view`.
 
 **Examples:**
 
@@ -316,9 +316,9 @@ This is equivalent to `A(slice{1, 3}, full_extent)`. For a single slice, the sho
 <a id="fancy-indexing"></a>
 ### Advanced fancy indexing (`indirect_view`)
 
-Advanced fancy indexing selects discrete coordinates along one or more axes
-and returns an `indirect_view`. An index vector is a `uvec` (a rank-1
-`size_type` array).
+Advanced fancy indexing selects elements along one or more axes using integer index vectors (`uvec`). The result is a non-owning `indirect_view`.
+
+**Examples:**
 
 ```cpp
 imat A(4, 5);
@@ -326,48 +326,37 @@ imat A(4, 5);
 uvec rows = {3, 1};
 uvec cols = {0, 2, 4};
 
-auto selected_rows = A(rows, full_extent);  // shape (2, 5)
-auto selected_cols = A(full_extent, cols);  // shape (4, 3)
-auto block = A(rows, cols);                 // shape (2, 3)
+auto selected_rows = A(rows, full_extent); // Shape (2, 5)
+auto selected_cols = A(full_extent, cols); // Shape (4, 3)
+auto block         = A(rows, cols);        // Shape (2, 3)
 ```
 
-- Index vectors are zero-based, unsigned, bounds-checked, and used in the order
-  given. Repeated indices and unsorted indices are allowed. An empty index
-  vector produces a zero-length axis.
-- Multiple index vectors select coordinates independently on their axes. They
-  form the Cartesian product (outer indexing); there is no NumPy-style paired or
-  broadcast advanced indexing.
-- Index vectors may be mixed with integers, `slice`, `full_extent`, and native
-  selectors. Omitted trailing axes default to `full_extent`.
-- The selection can be packaged with `indirect(...)`:
+Each index vector selects positions along its corresponding axis, in the specified order. Multiple index vectors form a Cartesian product, selecting every combination of the specified positions. Repeated and unsorted indices are allowed.
+
+Index vectors can be combined with scalar indices, `slice`, and `submdspan` native selectors. Omitted trailing axes are selected in full.
+
+Advanced fancy indexing can also use the `indirect(...)` wrapper with `operator[]`:
 
 ```cpp
-auto rows = A[indirect(rows, full_extent)]; // same as A(rows, full_extent)
+auto selected = A[indirect(rows, full_extent)];
 ```
 
-- A single `uvec` can also be passed directly to `[]`:
+This is equivalent to `A(rows, full_extent)`. A single index vector can also be passed directly to `operator[]`:
 
 ```cpp
-auto direct_rows = A[uvec{3, 1}]; // trailing axes are full
-auto first_row = direct_rows[uvec{1}];
+auto selected = A[uvec{3, 1}];
 ```
 
-  The result is an `indirect_view` for `ndarray`, `gslice_view`, and
-  `indirect_view`.
-- Advanced fancy indexing composes with further slicing relative to the
-  current view's logical coordinates:
+Selections can be refined using further indexing or slicing:
 
 ```cpp
-auto rows = A(uvec{3, 1}, full_extent);
-auto refined = rows(uvec{1, 0}, slice{0, 3}); // shape (2, 3)
+auto selected = A(uvec{3, 1}, full_extent);
+auto refined  = selected(uvec{1, 0}, slice{0, 3}); // Shape (2, 3)
 ```
 
-Scaling or selecting through an indirect view never modifies its parent view's
-mapping. A scalar index on an indirect view removes that logical axis.
+Index vectors are zero-based and bounds-checked. An empty index vector produces an empty selection along the corresponding axis.
 
-**See also:** [`slice`](#slice),
-[advanced boolean indexing](#mask-indexing),
-[view classes](#view-classes), [lifetime](#lifetime).
+**See also:** [slice](#slice), [basic slicing](#slicing), [advanced boolean indexing](#mask-indexing), [view classes](#view-classes).
 
 <a id="mask-indexing"></a>
 ### Advanced boolean indexing (`mask_view`)
