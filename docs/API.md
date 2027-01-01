@@ -240,6 +240,8 @@ auto selected = result[positive];         // write-through mask view
 [aliasing and explicit evaluation](#aliasing), [advanced boolean indexing](#mask-indexing),
 [reductions](#reductions).
 
+## Slice specifiers and views
+
 <a id="slice"></a>
 ### `slice`
 
