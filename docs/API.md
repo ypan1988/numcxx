@@ -53,7 +53,6 @@
 
 | Entry | Description |
 |---|---|
-| [creating arrays](#creating-arrays) | sized construction, initializer lists, copying expressions |
 | [array inspection](#inspection) | `.size()`, `.empty()`, `.extent()`, `.data()`, iterators |
 | [expressions](#expressions) | element-wise operators, functions, and assignment |
 | [reductions](#reductions) | `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `argmin`, `argmax`, `any`, `all` |
@@ -114,11 +113,12 @@ imat22 M = {{1, 2}, {3, 4}};       // Fixed-size 2x2 matrix
 dmat B = {{1, 2, 3}, {4, 5, 6}};  // Nested initializer list
 
 dmat C = 2.0 * A + B;              // Owning result of an expression
+dvec row_copy = A(1, full_extent); // Owning copy of a view
 dmat D = A;                        // Deep copy
 dmat E = std::move(A);             // Move construction
 ```
 
-**See also:** [dynamic aliases](#dynamic-aliases), [fixed-size aliases](#fixed-size-aliases), [creating arrays](#creating-arrays), [memory layout](#layout), [lifetime and assignment](#lifetime).
+**See also:** [dynamic aliases](#dynamic-aliases), [fixed-size aliases](#fixed-size-aliases), [memory layout](#layout), [lifetime and assignment](#lifetime).
 
 <a id="dynamic-aliases"></a>
 ### `vec`, `mat`, and `cube`
@@ -502,33 +502,6 @@ auto positives = refined[refined > 5];
 **See also:** [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [advanced boolean indexing](#mask-indexing), [lifetime and assignment](#lifetime).
 
 ## Member functions and operations
-
-<a id="creating-arrays"></a>
-### Creating arrays
-
-Use a sized constructor, a nested initializer list, or an expression/view:
-
-```cpp
-dvec v(5);
-dmat A(2, 3);
-A = 0.0;
-
-imat22 M = {{1, 2}, {3, 4}};
-dmat B = {{1, 2, 3}, {4, 5, 6}};
-
-dmat C = 2.0 * A + B;       // value expression
-dvec row_copy = A(1, full_extent);
-dvec only_positive = A[A > 0.0];
-```
-
-Construction from an expression always creates an owning array. Construction
-from a nested list requires a rectangular list compatible with the extents.
-
-There are no `zeros`, `ones`, `eye`, or random-fill helpers in v0.1. To fill an
-already sized array, assign a scalar (`A = value`).
-
-**See also:** [`ndarray`](#ndarray), [view classes](#view-classes),
-[lifetime and assignment](#lifetime).
 
 <a id="inspection"></a>
 ### Array inspection
