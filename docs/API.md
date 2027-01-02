@@ -602,95 +602,35 @@ auto rows = A.extent(0);
 <a id="reductions"></a>
 ### Reductions
 
-All reductions are whole-array operations. They are member functions of
-`ndarray`, `gslice_view`, `indirect_view`, `mask_view`, and value expressions;
-no temporary owning copy is required. Axis-based reductions are not part of
-v0.1.
+Reductions operate on all elements of an `ndarray`, view, or value expression
+and return a single result.
 
-<a id="sum_prod"></a>
-#### `.sum()` and `.prod()`
+| Member | Description | Empty array |
+|---|---|---|
+| `.sum()` / `.prod()` | Sum or product of all elements | `T{}` / `1` |
+| `.min()` / `.max()` | Minimum or maximum element | `T{}` |
+| `.mean()` | Arithmetic mean | Throws `std::runtime_error` |
+| `.var()` / `.std()` | Population variance or standard deviation | Throws `std::runtime_error` |
+| `.argmin()` / `.argmax()` | Flat index of the first minimum or maximum element | Throws `std::runtime_error` |
+| `.any()` / `.all()` | Whether any or all elements are nonzero | `false` / `true` |
 
-Return the sum or product of all elements as `value_type`.
+`T{}` denotes a value-initialized result of the element type.
 
-- Empty `sum()` returns a value-initialized result (`T{}`).
-- Empty `prod()` returns 1.
+For `.argmin()` and `.argmax()`, indices follow logical `default_layout` order.
 
 ```cpp
 dmat A = {{1, 2}, {3, 4}};
-double total = A.sum();     // 10
-double product = A.prod();  // 24
+
+auto total = A.sum();             // 10
+auto average = A.mean();          // 2.5
+auto maximum = A.max();           // 4
+auto index = A.argmax();          // Flat index of the maximum
+bool positive = (A > 0).all();    // true
 ```
 
-**See also:** [`.min()` / `.max()`](#min_max), [`.mean()`](#mean).
-
-<a id="min_max"></a>
-#### `.min()` and `.max()`
-
-Return the minimum or maximum element as `value_type`. On empty input they
-return a value-initialized result.
-
-```cpp
-double lo = A.min();
-double hi = A.max();
-```
-
-**See also:** [`.argmin()` / `.argmax()`](#argmin_argmax),
-[`.sum()` / `.prod()`](#sum_prod).
-
-<a id="mean"></a>
-#### `.mean()`
-
-Return the arithmetic mean. For integral input the result is a floating-point
-type. Throws `std::runtime_error` for an empty array.
-
-```cpp
-double average = A.mean();
-```
-
-**See also:** [`.var()` / `.std()`](#var_std), [`.sum()`](#sum_prod).
-
-<a id="var_std"></a>
-#### `.var()` and `.std()`
-
-Return the population variance (`ddof = 0`) and standard deviation. For complex
-input the results are real-valued. Throws `std::runtime_error` for an empty
-array.
-
-```cpp
-double variance = A.var();
-double deviation = A.std();
-```
-
-**See also:** [`.mean()`](#mean).
-
-<a id="argmin_argmax"></a>
-#### `.argmin()` and `.argmax()`
-
-Return the first flat index attaining the minimum or maximum. The index is in
-logical `default_layout` order: C-order for row-major default, F-order for
-column-major default. Throws `std::runtime_error` on empty input.
-
-```cpp
-size_type i = A.argmin();
-size_type j = A.argmax();
-```
-
-**See also:** [`.min()` / `.max()`](#min_max),
-[`flat_unchecked()`](#element-access).
-
-<a id="any_all"></a>
-#### `.any()` and `.all()`
-
-Return `bool` indicating whether any/all elements are nonzero. On empty input,
-`any()` is false and `all()` is true.
-
-```cpp
-bool has_positive = (A > 0.0).any();
-bool all_positive = (A > 0.0).all();
-```
-
-**See also:** [advanced boolean indexing](#mask-indexing),
-[Value expressions](#value-expressions).
+**See also:** [Array attributes](#array-attributes),
+[Value expressions](#value-expressions),
+[advanced boolean indexing](#mask-indexing).
 
 <a id="element-wise-functions"></a><a id="functions"></a>
 ## Element-wise functions
