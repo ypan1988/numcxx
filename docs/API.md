@@ -11,7 +11,7 @@
 ## Overview
 
 - [`ndarray` class and type aliases](#array-types-and-views)
-- [Slice specifiers and views](#selectors-and-views)
+- [Slice specifiers, views and value expressions](#selectors-and-views)
 - [Indexing and slicing](#indexing-and-slicing)
 - [Member functions and operations](#member-functions-and-operations)
 - [Miscellaneous](#miscellaneous)
@@ -27,7 +27,7 @@
 | [Operators](#operators) | element-wise arithmetic, comparisons, logical operations, and compound assignment |
 
 <a id="selectors-and-views"></a>
-### Slice specifiers and views
+### Slice specifiers, views and value expressions
 
 | Entry | Description |
 |---|---|
@@ -36,6 +36,7 @@
 | [`gslice_view`](#view-classes) | Non-owning multidimensional view produced by basic slicing |
 | [`indirect_view`](#view-classes) | Non-owning multidimensional view produced by advanced fancy indexing  |
 | [`mask_view`](#view-classes) | Non-owning one-dimensional view produced by boolean-mask indexing |
+| [Value expressions](#value-expressions) | Lazy element-wise computations on arrays, views and other expressions |
 | [Materializing views and expressions](#eval) | `.eval()` creates an independent owning array |
 
 <a id="indexing-and-slicing"></a>
@@ -241,7 +242,7 @@ auto selected = result[positive];         // write-through mask view
 [aliasing and explicit evaluation](#aliasing), [advanced boolean indexing](#mask-indexing),
 [reductions](#reductions).
 
-## Slice specifiers and views
+## Slice specifiers, views and value expressions
 
 <a id="slice"></a>
 ### `slice`
@@ -324,15 +325,36 @@ Views support element access and write-through assignment. They participate in
 element-wise expressions and reductions. Their lifetime and aliasing behavior
 follow the rules documented in [lifetime and assignment](#lifetime).
 
-NumCxx views use an `mdspan`-based multidimensional indexing model that supports
-NumCxx selectors and arrangements beyond standard layouts, including reversed
-slicing and indirect or boolean indexing. Standard `std::mdspan` layouts and the
-broader `std::mdspan` abstraction are distinct; custom layout mappings can also
-represent extended indexing arrangements. NumCxx views provide their own
-numerical-array view API, so they do not expose a general `to_mdspan()`
-conversion.
+Views use an extended `mdspan`-based indexing model that supports negative
+strides, reverse slicing, and indirect or boolean indexing. These capabilities
+go beyond the standard `std::mdspan` layouts, so views do not expose a general
+`to_mdspan()` conversion.
 
 **See also:** [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [advanced boolean indexing](#mask-indexing), [lifetime and assignment](#lifetime).
+
+<a id="value-expressions"></a>
+### Value expressions
+
+Element-wise operations on arrays, views and other expressions produce lazy
+value expressions. Their elements are calculated when the expression is
+accessed, assigned or reduced. Intermediate owning arrays are not created
+automatically.
+
+Unlike views, value expressions represent computed values rather than references
+to existing array elements. They depend on their operands remaining valid until
+the expression is evaluated:
+
+```cpp
+dmat A = {{1, 2}, {3, 4}};
+dmat B = {{5, 6}, {7, 8}};
+
+auto expr = 2.0 * A + B; // Lazy value expression
+dmat C = expr;          // Independent owning array
+```
+
+**See also:** [Operators](#operators), [element-wise expressions](#expressions),
+[materializing views and expressions with `.eval()`](#eval),
+[lifetime and assignment](#lifetime).
 
 <a id="eval"></a>
 ### Materializing views and expressions with `.eval()`
@@ -353,12 +375,11 @@ expression; see [`ndarray`](#ndarray). Normal view operations do not require
 materialization: views can be accessed, modified, and used in element-wise
 expressions directly.
 
-When an operation requires a standard `mdspan`, first materialize the view into
-an owning `ndarray` and use that array's supported [`to_mdspan()`](#low-level)
-interoperability API.
+When interoperability with `std::mdspan` is required, materialize the view into
+an owning `ndarray`, then use its [`to_mdspan()`](#low-level) interface.
 
 **See also:** [`ndarray`](#ndarray), [view classes](#view-classes),
-[elementwise expressions](#expressions), [lifetime and assignment](#lifetime).
+[element-wise expressions](#expressions), [lifetime and assignment](#lifetime).
 
 ## Indexing and slicing
 
