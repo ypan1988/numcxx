@@ -24,6 +24,8 @@
 | [`ndarray`](#ndarray) | dense, owning N-dimensional array |
 | [`vec` / `mat` / `cube`](#dynamic-aliases) | rank-1, rank-2 and rank-3 aliases of `ndarray` with runtime extents (using `dextents`) |
 | [`vec_fixed` / `mat_fixed` / `cube_fixed`](#fixed-size-aliases) | rank-1, rank-2 and rank-3 aliases of `ndarray` with compile-time extents (using `extents` with all extents static) |
+| [`.data()`](#data) | Pointer to an owning array's contiguous storage |
+| [`.to_mdspan()`](#to-mdspan) | Non-owning `mdspan` representation of an owning array |
 | [Operators](#operators) | element-wise arithmetic, comparisons, logical operations, and compound assignment |
 
 <a id="selectors-and-views"></a>
@@ -54,8 +56,6 @@
 | Entry | Description |
 |---|---|
 | [Array attributes](#array-attributes) | Rank, extents, size, strides and empty-state queries |
-| [`.data()`](#data) | Pointer to the owning array's contiguous storage |
-| [`.to_mdspan()`](#to-mdspan) | Non-owning `mdspan` representation of an owning array |
 | [Element-wise expressions](#expressions) | Element-wise operators, functions and assignment |
 | [Reductions](#reductions) | Whole-array numerical and logical reductions |
 
@@ -175,6 +175,27 @@ These templates accept arbitrary compile-time extents. The following typed conve
 The suffix specifies the compile-time extents: a single digit for vectors, two digits for square matrices, and three digits for cubes. For example, `dvec3` has extent `(3)`, `fmat22` has extents `(2, 2)`, and `ucube333` has extents `(3, 3, 3)`.
 
 **See also:** [ndarray](#ndarray), [dynamic aliases](#dynamic-aliases), [memory layout](#layout).
+
+<a id="data"></a>
+### `.data()`
+
+`.data()` returns a pointer to the owning array's contiguous storage. The pointer
+does not own the storage, and the physical element order follows the array's
+layout.
+
+**See also:** [`.to_mdspan()`](#to-mdspan), [memory layout](#layout),
+[owning-array interop](#low-level).
+
+<a id="to-mdspan"></a>
+### `.to_mdspan()`
+
+`.to_mdspan()` returns a non-owning `mdspan` representation of an `ndarray`. The
+result references the original array's storage, does not create an independent
+copy, and has extents and layout corresponding to the owning array. This
+interface is not provided by view classes.
+
+**See also:** [`.data()`](#data), [lifetime and assignment](#lifetime),
+[owning-array interop](#low-level).
 
 <a id="operators"></a>
 ### Operators
@@ -568,30 +589,6 @@ auto positives = refined[refined > 5];
 size_type n = A.size();
 index_type rows = A.extent(0);
 ```
-
-**See also:** [`.data()`](#data),
-[`.to_mdspan()`](#to-mdspan), [layout](#layout).
-
-<a id="data"></a>
-### `.data()`
-
-`.data()` returns a pointer to the owning array's contiguous storage. The pointer
-does not own the storage, and the physical element order follows the array's
-layout.
-
-**See also:** [Array attributes](#array-attributes),
-[`.to_mdspan()`](#to-mdspan), [owning-array interop](#low-level).
-
-<a id="to-mdspan"></a>
-### `.to_mdspan()`
-
-`.to_mdspan()` returns a non-owning `mdspan` representation of an `ndarray`. The
-result references the original array's storage, does not create an independent
-copy, and has extents and layout corresponding to the owning array. This
-interface is not provided by view classes.
-
-**See also:** [`.data()`](#data), [owning-array interop](#low-level),
-[lifetime and assignment](#lifetime).
 
 <a id="expressions"></a>
 ### Element-wise expressions
