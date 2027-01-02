@@ -14,6 +14,7 @@
 - [Slice specifiers, views and value expressions](#selectors-and-views)
 - [Indexing and slicing](#indexing-and-slicing)
 - [Member functions and operations](#member-functions-and-operations)
+- [Element-wise functions](#element-wise-functions)
 - [Miscellaneous](#miscellaneous)
 
 <a id="array-types-and-views"></a>
@@ -58,6 +59,17 @@
 | [Element-wise expressions](#expressions) | Element-wise operators, functions and assignment |
 | [Reductions](#reductions) | Whole-array numerical and logical reductions |
 
+<a id="element-wise-functions-overview"></a>
+### Element-wise functions
+
+| Entry | Description |
+|---|---|
+| [Mathematical functions](#mathematical-functions) | Element-wise magnitude, exponential, logarithmic and square-root functions |
+| [Complex-number functions](#complex-number-functions) | Complex conjugation, real and imaginary components, and phase angles |
+| [Trigonometric functions](#trigonometric-functions) | Element-wise trigonometric and inverse trigonometric functions |
+| [Hyperbolic functions](#hyperbolic-functions) | Element-wise hyperbolic functions |
+| [Binary functions](#binary-functions) | Element-wise operations accepting two operands |
+
 <a id="miscellaneous"></a>
 ### Miscellaneous
 
@@ -70,7 +82,7 @@
 | [NumPy-to-NumCxx syntax conversion](#numpy-to-numcxx-syntax-conversion) | common NumPy expressions and v0.1 equivalents |
 | [quick tour](#quick-tour) | short executable NumCxx example |
 
-## `ndarray` class, type aliases, and views
+## `ndarray` class and type aliases
 
 <a id="ndarray"></a>
 ### `ndarray<T, Extents, LayoutPolicy>`
@@ -588,8 +600,8 @@ auto positives = refined[refined > 5];
 | `.stride(r)` | Physical storage stride along axis `r`, measured in elements (`ndarray` only) |
 
 ```cpp
-size_type n = A.size();
-index_type rows = A.extent(0);
+auto n = A.size();
+auto rows = A.extent(0);
 ```
 
 <a id="expressions"></a>
@@ -678,34 +690,6 @@ order, so compound operations update such an element once per logical position
 and a plain assignment keeps the last write. If that is not the intended
 result, use unique destination indices or materialize the desired values
 explicitly.
-
-<a id="functions"></a>
-### Element-wise functions
-
-These functions take arrays, views, or expressions and return lazy expressions:
-
-| Function | Operation |
-|---|---|
-| `abs(x)` | magnitude; for complex input the result is real |
-| `conj(x)`, `real(x)`, `imag(x)` | complex conjugate and real/imaginary components |
-| `arg(x)`, `angle(x)` | phase angle |
-| `exp(x)`, `log(x)`, `log10(x)`, `sqrt(x)` | exponential and logarithmic functions |
-| `sin(x)`, `cos(x)`, `tan(x)` | trigonometric functions |
-| `asin(x)`, `acos(x)`, `atan(x)` | inverse trigonometric functions |
-| `sinh(x)`, `cosh(x)`, `tanh(x)` | hyperbolic functions |
-| `pow(x, y)`, `atan2(x, y)` | binary element-wise functions |
-| unary `+`, `-`, `~`, `!` | element-wise unary operators |
-
-**Examples:**
-
-```cpp
-dmat A = {{1.0, 2.0}, {3.0, 4.0}};
-dmat B = sqrt(A) + pow(A, 2);
-dvec positive = A[A > 0.0];
-```
-
-**See also:** [Operators](#operators), [reductions](#reductions),
-[advanced boolean indexing](#mask-indexing).
 
 <a id="reductions"></a>
 ### Reductions
@@ -799,6 +783,77 @@ bool all_positive = (A > 0.0).all();
 
 **See also:** [advanced boolean indexing](#mask-indexing),
 [expressions](#expressions).
+
+<a id="element-wise-functions"></a><a id="functions"></a>
+## Element-wise functions
+
+These free functions accept arrays, views, or value expressions and apply an
+operation to each element, returning a lazy value expression. They do not
+automatically create intermediate owning arrays. Binary functions accept two
+array-like operands with matching shapes, or a scalar operand, and follow the
+type compatibility rules described under [Operators](#operators); the operation
+must be valid for the operand types.
+
+For more on lazy results, see [Value expressions](#value-expressions) and
+[Element-wise expressions](#expressions).
+
+<a id="mathematical-functions"></a>
+### Mathematical functions
+
+| Function | Description |
+|---|---|
+| `abs(x)` | Magnitude of each element; for complex input, the result is real |
+| `exp(x)` | Exponential |
+| `log(x)` | Natural logarithm |
+| `log10(x)` | Base-10 logarithm |
+| `sqrt(x)` | Square root |
+
+<a id="complex-number-functions"></a>
+### Complex-number functions
+
+| Function | Description |
+|---|---|
+| `conj(x)` | Complex conjugate |
+| `real(x)` | Real component |
+| `imag(x)` | Imaginary component |
+| `arg(x)` / `angle(x)` | Phase angle |
+
+For complex input, `real`, `imag`, `arg`, and `angle` produce real-valued
+expressions; `conj` preserves complex values.
+
+<a id="trigonometric-functions"></a>
+### Trigonometric functions
+
+| Function | Description |
+|---|---|
+| `sin(x)` / `cos(x)` / `tan(x)` | Trigonometric functions |
+| `asin(x)` / `acos(x)` / `atan(x)` | Inverse trigonometric functions |
+
+<a id="hyperbolic-functions"></a>
+### Hyperbolic functions
+
+| Function | Description |
+|---|---|
+| `sinh(x)` / `cosh(x)` / `tanh(x)` | Hyperbolic functions |
+
+<a id="binary-functions"></a>
+### Binary functions
+
+| Function | Description |
+|---|---|
+| `pow(x, y)` | Element-wise exponentiation |
+| `atan2(x, y)` | Two-argument arctangent |
+
+**Examples:**
+
+```cpp
+dmat A = {{1.0, 2.0}, {3.0, 4.0}};
+dmat B = sqrt(A) + pow(A, 2);
+dvec positive = A[A > 0.0];
+```
+
+**See also:** [Operators](#operators), [Element-wise expressions](#expressions),
+[reductions](#reductions), [advanced boolean indexing](#mask-indexing).
 
 ## Miscellaneous
 
