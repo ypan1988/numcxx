@@ -25,7 +25,7 @@
 | [`ndarray`](#ndarray) | dense, owning N-dimensional array |
 | [`vec` / `mat` / `cube`](#dynamic-aliases) | rank-1, rank-2 and rank-3 aliases of `ndarray` with runtime extents (using `dextents`) |
 | [`vec_fixed` / `mat_fixed` / `cube_fixed`](#fixed-size-aliases) | rank-1, rank-2 and rank-3 aliases of `ndarray` with compile-time extents (using `extents` with all extents static) |
-| Interoperability with other libraries | [`.data()`](#data) and [`.to_mdspan()`](#to-mdspan) provide access to owning arrays for pointer-based and mdspan-based code, respectively |
+| [Interoperability with other libraries](#low-level) | [`.data()`](#data) and [`.to_mdspan()`](#to-mdspan) provide access to owning arrays for pointer-based and mdspan-based code, respectively |
 | [Operators](#operators) | element-wise arithmetic, comparisons, logical operations, and compound assignment |
 
 <a id="selectors-and-views"></a>
@@ -56,7 +56,6 @@
 | Entry | Description |
 |---|---|
 | [Array attributes](#array-attributes) | Rank, extents, size, strides and empty-state queries |
-| [Element-wise expressions](#expressions) | Element-wise operators, functions and assignment |
 | [Reductions](#reductions) | Whole-array numerical and logical reductions |
 
 <a id="element-wise-functions-overview"></a>
@@ -254,11 +253,9 @@ Element-wise operators produce lazy expressions. Their values are calculated
 when read, reduced, or assigned to an array or view. An expression such as
 `A + B * C` does not create an owning array for each intermediate result.
 Assigning it to a new array creates an owning result; assigning it to an existing
-array or view writes into that destination. Expressions refer to their input
-arrays and views, so keep those operands alive and do not reassign, move, or
-reallocate them before evaluation. See [element-wise expressions](#expressions)
-for lifetime details and [aliasing and explicit evaluation](#aliasing) for
-overlapping assignments.
+array or view writes into that destination. Keep the input arrays and views
+alive until the expression is used; see [Value expressions](#value-expressions)
+and [Assignment, copies and lifetime](#lifetime).
 
 ```cpp
 dmat A = {{1, 2}, {3, 4}};
@@ -273,8 +270,8 @@ auto positive = result > 0.0;             // bool-valued expression
 auto selected = result[positive];         // write-through mask view
 ```
 
-**See also:** [`ndarray`](#ndarray), [element-wise expressions](#expressions),
-[aliasing and explicit evaluation](#aliasing), [advanced boolean indexing](#mask-indexing),
+**See also:** [`ndarray`](#ndarray), [Value expressions](#value-expressions),
+[Assignment, copies and lifetime](#lifetime), [advanced boolean indexing](#mask-indexing),
 [reductions](#reductions).
 
 ## Slice specifiers, views and value expressions
@@ -370,14 +367,12 @@ go beyond the standard `std::mdspan` layouts, so views do not expose a general
 <a id="value-expressions"></a>
 ### Value expressions
 
-Element-wise operations on arrays, views and other expressions produce lazy
-value expressions. Their elements are calculated when the expression is
-accessed, assigned or reduced. Intermediate owning arrays are not created
-automatically.
-
-Unlike views, value expressions represent computed values rather than references
-to existing array elements. They depend on their operands remaining valid until
-the expression is evaluated:
+Element-wise operations produce value expressions: calculated values that are
+evaluated when needed. They do not create an owning array by themselves. Unlike
+views, they represent calculated values rather than references to array
+elements. Keep the source arrays and views alive until the expression is used.
+Constructing an `ndarray` from an expression creates an independent owning
+array:
 
 ```cpp
 dmat A = {{1, 2}, {3, 4}};
@@ -387,7 +382,7 @@ auto expr = 2.0 * A + B; // Lazy value expression
 dmat C = expr;          // Independent owning array
 ```
 
-**See also:** [Operators](#operators), [element-wise expressions](#expressions),
+**See also:** [Operators](#operators),
 [materializing views and expressions with `.eval()`](#eval),
 [lifetime and assignment](#lifetime).
 
@@ -414,7 +409,7 @@ When interoperability with `std::mdspan` is required, materialize the view into
 an owning `ndarray`, then use its [`to_mdspan()`](#low-level) interface.
 
 **See also:** [`ndarray`](#ndarray), [view classes](#view-classes),
-[element-wise expressions](#expressions), [lifetime and assignment](#lifetime).
+[Value expressions](#value-expressions), [lifetime and assignment](#lifetime).
 
 ## Indexing and slicing
 
@@ -545,7 +540,7 @@ selected += 10.0; // values becomes {1, 2, 13, 14}
 dvec copy(selected); // Independent owning copy
 ```
 
-**See also:** [view classes](#view-classes), [composing views](#composing-views), [element-wise expressions](#expressions), [lifetime and assignment](#lifetime)
+**See also:** [view classes](#view-classes), [composing views](#composing-views), [Value expressions](#value-expressions), [lifetime and assignment](#lifetime)
 
 <a id="composing-views"></a>
 ### Composing views
@@ -603,93 +598,6 @@ auto positives = refined[refined > 5];
 auto n = A.size();
 auto rows = A.extent(0);
 ```
-
-<a id="expressions"></a>
-### Element-wise expressions
-
-Element-wise functions apply to `ndarray`, views, and nested expressions.
-Operators and their operand rules are summarized in [Operators](#operators).
-Scalars can be used on either side of binary operations.
-
-Expressions are lazy: an expression node refers to its operands. Keep the
-operands alive and do not reassign or move them until the expression is
-consumed:
-
-```cpp
-dmat A = {{1, 2}, {3, 4}};
-dmat B = {{5, 6}, {7, 8}};
-
-dmat C = 2.0 * A + B; // owning result
-C += A;               // element-wise compound assignment
-C = 0.0;              // fill all existing elements with a scalar
-```
-
-An expression can construct an `ndarray`; for compile-time extents the shape is
-checked. Assigning an expression to an already sized `ndarray` requires exact
-shape match and leaves the destination unchanged on mismatch.
-
-Assignment operators are available for scalar and expression operands:
-`=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=`. The
-buffered overlapping-assignment behavior described below applies only to the
-plain assignment operator `=` with an array or view object on the right.
-Compound assignments are evaluated element-wise in logical order; an aliased
-right-hand side must be evaluated explicitly when it visits other destination
-positions (see [aliasing and explicit evaluation](#aliasing)).
-
-<a id="aliasing"></a>
-### Aliasing and explicit evaluation
-
-An assignment reads its right-hand side while writing its left-hand side. It is
-safe without extra work when each logical position reads the same element it
-writes, for example `A = 2.0 * A + 1.0`, or when the right-hand side does not
-touch the destination at all.
-
-A lazy expression is dangerous when it reads the destination through a view
-that visits the same storage in a different order:
-
-```cpp
-dvec a = {1, 2, 3, 4};
-auto v = a[uvec{1, 2}];          // logical [a(1), a(2)] = [2, 3]
-auto rev = v(slice{{}, {}, -1}); // logical [a(2), a(1)] = [3, 2]
-
-v = (v + 2.0 * rev).eval();      // safe; a becomes {1, 8, 7, 4}
-```
-
-Without `.eval()`, the first write changes the value that the second position
-reads, producing the wrong result. Evaluation forces the lazy expression into
-an owning temporary before any destination element is written. An equivalent
-form is to store the expression in an owning `ndarray` first and then assign
-that array to the view.
-
-Plain assignment (`=`) from an array or view object is different: the
-implementation buffers the source values before writing, so overlapping and
-reversed source/destination views are safe in that form. This is a deliberate
-exception for `operator=`, not general alias detection. It does not apply to
-compound assignments.
-
-Compound assignments (`+=`, `-=`, etc.) update elements in logical order. They
-are safe when the right-hand side is a scalar, does not touch the destination,
-or only reads the same element it writes. If a compound assignment reads the
-destination through a different coordinate order, evaluate the right-hand side
-first:
-
-```cpp
-dvec b = {1, 2, 3, 4};
-auto rev = b(slice{{}, {}, -1});
-
-b += rev.eval(); // safe; b becomes {5, 5, 5, 5}
-```
-
-The explicit-evaluation rule follows the same direction as Eigen's documented
-aliasing policy and `std::valarray`'s aliasing restriction; it avoids hidden
-temporaries in the normal non-aliasing case.
-
-An `indirect_view` may also refer to the same underlying element through several
-logical positions (a repeated index). Assignments process logical positions in
-order, so compound operations update such an element once per logical position
-and a plain assignment keeps the last write. If that is not the intended
-result, use unique destination indices or materialize the desired values
-explicitly.
 
 <a id="reductions"></a>
 ### Reductions
@@ -782,7 +690,7 @@ bool all_positive = (A > 0.0).all();
 ```
 
 **See also:** [advanced boolean indexing](#mask-indexing),
-[expressions](#expressions).
+[Value expressions](#value-expressions).
 
 <a id="element-wise-functions"></a><a id="functions"></a>
 ## Element-wise functions
@@ -795,7 +703,7 @@ type compatibility rules described under [Operators](#operators); the operation
 must be valid for the operand types.
 
 For more on lazy results, see [Value expressions](#value-expressions) and
-[Element-wise expressions](#expressions).
+[Operators](#operators).
 
 <a id="mathematical-functions"></a>
 ### Mathematical functions
@@ -852,7 +760,7 @@ dmat B = sqrt(A) + pow(A, 2);
 dvec positive = A[A > 0.0];
 ```
 
-**See also:** [Operators](#operators), [Element-wise expressions](#expressions),
+**See also:** [Operators](#operators), [Value expressions](#value-expressions),
 [reductions](#reductions), [advanced boolean indexing](#mask-indexing).
 
 ## Miscellaneous
@@ -876,12 +784,22 @@ dst = src; // writes into a; dst still refers to its original slice
 ```
 
 View assignment writes through to the referenced elements. When the right-hand
-side is an array or view object, the source is buffered before writing, so
-overlapping source/destination views and reversed source mappings are safe.
+side is an array or view object, overlapping and reversed selections are safe.
 Assignment from a scalar fills the selected elements. Assignment from an
 expression or another view requires matching shapes and throws
-`std::invalid_argument` on mismatch without writing. For aliasing inside a lazy
-expression, see [aliasing and explicit evaluation](#aliasing).
+`std::invalid_argument` on mismatch without writing.
+
+**Overlapping operations:** Plain assignment (`=`) from an array or view handles
+overlapping selections safely. For compound assignments or expressions that
+modify an array while reading its elements in a different order, use `.eval()`
+on the source to preserve the original values.
+
+```cpp
+dvec a = {1, 2, 3, 4};
+auto reversed = a(slice{{}, {}, -1});
+
+a += reversed.eval(); // a becomes {5, 5, 5, 5}
+```
 
 <a id="layout"></a>
 ### Memory layout and configuration
@@ -1013,7 +931,7 @@ using namespace numcxx;
 **See also:** [element access](#element-access), [basic slicing](#slicing),
 [advanced fancy indexing](#fancy-indexing),
 [advanced boolean indexing](#mask-indexing),
-[expressions](#expressions), [reductions](#reductions).
+[Value expressions](#value-expressions), [reductions](#reductions).
 
 <a id="quick-tour"></a>
 ### Quick tour
