@@ -36,6 +36,7 @@
 | [`gslice_view`](#view-classes) | Non-owning multidimensional view produced by basic slicing |
 | [`indirect_view`](#view-classes) | Non-owning multidimensional view produced by advanced fancy indexing  |
 | [`mask_view`](#view-classes) | Non-owning one-dimensional view produced by boolean-mask indexing |
+| [Materializing views and expressions](#eval) | `.eval()` creates an independent owning array |
 
 <a id="indexing-and-slicing"></a>
 ### Indexing and slicing
@@ -319,16 +320,45 @@ Indexing and slicing produce non-owning views that reference elements of an exis
 | [`indirect_view`](#fancy-indexing) | Advanced fancy indexing | `A(uvec{3, 1}, full_extent)` | N-dimensional view |
 | [`mask_view`](#mask-indexing) | Boolean-mask indexing | `A[A > 0]` | One-dimensional view |
 
-Views support element access, write-through assignment, elementwise expressions, and reductions. Use `.eval()` or construct an `ndarray` from a view to create an independent owning array.
+Views support element access and write-through assignment. They participate in
+element-wise expressions and reductions. Their lifetime and aliasing behavior
+follow the rules documented in [lifetime and assignment](#lifetime).
 
-For example:
+NumCxx views use an `mdspan`-based multidimensional indexing model that supports
+NumCxx selectors and arrangements beyond standard layouts, including reversed
+slicing and indirect or boolean indexing. Standard `std::mdspan` layouts and the
+broader `std::mdspan` abstraction are distinct; custom layout mappings can also
+represent extended indexing arrangements. NumCxx views provide their own
+numerical-array view API, so they do not expose a general `to_mdspan()`
+conversion.
+
+**See also:** [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [advanced boolean indexing](#mask-indexing), [lifetime and assignment](#lifetime).
+
+<a id="eval"></a>
+### Materializing views and expressions with `.eval()`
+
+`.eval()` evaluates a view or value expression and creates a new owning
+`ndarray` with independent storage. Modifying the resulting array does not modify
+the original elements. Materialization is useful when independent storage is
+required:
 
 ```cpp
+dmat A(4, 3);
 auto view = A(slice{1, 3}, full_extent);
 auto copy = view.eval(); // Independent owning array
 ```
 
-**See also:** [basic slicing](#slicing), [advanced fancy indexing](#fancy-indexing), [advanced boolean indexing](#mask-indexing), [lifetime and assignment](#lifetime).
+An `ndarray` can also be constructed directly from a compatible view or value
+expression; see [`ndarray`](#ndarray). Normal view operations do not require
+materialization: views can be accessed, modified, and used in element-wise
+expressions directly.
+
+When an operation requires a standard `mdspan`, first materialize the view into
+an owning `ndarray` and use that array's supported [`to_mdspan()`](#low-level)
+interoperability API.
+
+**See also:** [`ndarray`](#ndarray), [view classes](#view-classes),
+[elementwise expressions](#expressions), [lifetime and assignment](#lifetime).
 
 ## Indexing and slicing
 
