@@ -33,9 +33,7 @@
 |---|---|
 | [`slice`](#slice) | NumPy-style slice specifier used by basic slicing and advanced fancy indexing |
 | [`submdspan` native selectors](#native-selectors) | Native axis selectors from `submdspan`, supported in basic slicing and advanced fancy indexing |
-| [`gslice_view`](#view-classes) | Non-owning multidimensional view produced by basic slicing |
-| [`indirect_view`](#view-classes) | Non-owning multidimensional view produced by advanced fancy indexing  |
-| [`mask_view`](#view-classes) | Non-owning one-dimensional view produced by boolean-mask indexing |
+| [`gslice_view` / `indirect_view` / `mask_view`](#view-classes) | Non-owning views produced by basic slicing, advanced fancy indexing and boolean-mask indexing, respectively |
 | [Value expressions](#value-expressions) | Lazy element-wise computations on arrays, views and other expressions |
 | [Materializing views and expressions](#eval) | `.eval()` creates an independent owning array |
 
