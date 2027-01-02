@@ -53,9 +53,12 @@
 
 | Entry | Description |
 |---|---|
-| [array inspection](#inspection) | `.size()`, `.empty()`, `.extent()`, `.data()`, iterators |
-| [expressions](#expressions) | element-wise operators, functions, and assignment |
-| [reductions](#reductions) | `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `argmin`, `argmax`, `any`, `all` |
+| [Array attributes](#array-attributes) | Rank, extents, size and empty-state queries |
+| [`.stride(r)`](#stride) | Physical storage stride along axis `r` |
+| [`.data()`](#data) | Pointer to the owning array's contiguous storage |
+| [`.to_mdspan()`](#to-mdspan) | Non-owning `mdspan` representation of an owning array |
+| [Element-wise expressions](#expressions) | Element-wise operators, functions and assignment |
+| [Reductions](#reductions) | Whole-array numerical and logical reductions |
 
 <a id="miscellaneous"></a>
 ### Miscellaneous
@@ -552,35 +555,53 @@ auto positives = refined[refined > 5];
 
 ## Member functions and operations
 
-<a id="inspection"></a>
-### Array inspection
+<a id="array-attributes"></a><a id="inspection"></a>
+### Array attributes
 
-| Member | Result |
+| Member | Description |
 |---|---|
-| `.rank()` / `.rank_dynamic()` | total rank / number of run-time extents |
-| `.extent(r)` / `.extents()` | size of axis `r` / the extents object |
-| `.size()` / `.empty()` | total number of elements / `size() == 0` |
-| `.stride(r)` | physical mdspan stride for axis `r`; `ndarray` only |
-| `.data()` | pointer to physical storage; `ndarray` only |
-| `.to_mdspan()` | mdspan view of the owning array; `ndarray` only |
+| `.rank()` / `.rank_dynamic()` | Number of dimensions / number of runtime dimensions |
+| `.extents()` / `.extent(r)` | Array dimensions / size along a specified axis |
+| `.size()` / `.empty()` | Total number of elements / whether the array is empty |
 
 ```cpp
 size_type n = A.size();
 index_type rows = A.extent(0);
-double* p = A.data();
-auto span = A.to_mdspan();
 ```
 
-`data()` points to contiguous physical storage. For `ndarray`, `begin()`,
-`end()`, `cbegin()`, and `cend()` provide contiguous random-access iterators,
-with mutable and const forms. Iteration follows physical storage order; for the
-default layout this is the same as `flat()` order. Non-default-layout arrays
-iterate in their physical order.
+**See also:** [`.stride(r)`](#stride), [`.data()`](#data),
+[`.to_mdspan()`](#to-mdspan), [layout](#layout).
 
-Shape queries work on all owning arrays and views. `data()`, `stride()`,
-`to_mdspan()`, and the iterators are owning-`ndarray` interfaces only.
+<a id="stride"></a>
+### `.stride(r)`
 
-**See also:** [owning-array interop](#low-level), [layout](#layout).
+`.stride(r)` returns the physical storage stride along axis `r`, measured in
+elements. It is an `ndarray`-only interface and describes memory layout rather
+than logical array shape.
+
+**See also:** [Array attributes](#array-attributes), [memory layout](#layout),
+[owning-array interop](#low-level).
+
+<a id="data"></a>
+### `.data()`
+
+`.data()` returns a pointer to the owning array's contiguous storage. The pointer
+does not own the storage, and the physical element order follows the array's
+layout.
+
+**See also:** [`.stride(r)`](#stride),
+[`.to_mdspan()`](#to-mdspan), [owning-array interop](#low-level).
+
+<a id="to-mdspan"></a>
+### `.to_mdspan()`
+
+`.to_mdspan()` returns a non-owning `mdspan` representation of an `ndarray`. The
+result references the original array's storage, does not create an independent
+copy, and has extents and layout corresponding to the owning array. This
+interface is not provided by view classes.
+
+**See also:** [`.data()`](#data), [owning-array interop](#low-level),
+[lifetime and assignment](#lifetime).
 
 <a id="expressions"></a>
 ### Element-wise expressions
@@ -846,27 +867,23 @@ Both default layouts are first-class build configurations and are covered by
 the test suite.
 
 **See also:** [`ndarray`](#ndarray), [dynamic aliases](#dynamic-aliases),
-[array inspection](#inspection).
+[Array attributes](#array-attributes).
 
 <a id="low-level"></a>
 ### Owning-array interop
 
 The mdspan-oriented interface belongs only to an owning `ndarray`:
 
-- `ndarray` provides `data()`, `to_mdspan()`, `begin()`, `end()`, `cbegin()`,
-  `cend()`, and `stride(r)`.
+- [`ndarray`](#ndarray) provides iterators and the [`stride`](#stride),
+  [`data`](#data), and [`to_mdspan`](#to-mdspan) interfaces described above.
 - `begin()/end()` iterate contiguous physical storage. For a default-layout
   array this is the same order as `flat()`; for a non-default layout it is the
   physical order.
-- `to_mdspan()` returns a view of the owning contiguous storage with its actual
-  `Extents` and `LayoutPolicy`.
 
-Views are logical handles and intentionally do not expose `mdspan_type`,
-`layout_type`, `data_handle()`, `stride()`, `accessor()`, `reverse_dims()`, or
-`has_reversed_dim()`. A reversed slice or an indirect view is not described by
-one base pointer and affine mdspan strides; pretending otherwise would be an
-incorrect low-level interface. The public view API is logical element access,
-`flat()`, shape queries, reductions, write-through assignment, and `.eval()`.
+Views are non-owning logical selections. A reversed slice or indirect selection
+cannot always be represented by one pointer and a simple set of strides. Views
+provide element access, shape queries, reductions, write-through assignment,
+and `.eval()` rather than owning-array storage interop.
 
 `full_extent`, `extent_slice`, and `range_slice` are available in namespace
 `numcxx` for interoperability with the `submdspan` selector model.
