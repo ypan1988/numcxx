@@ -24,8 +24,7 @@
 | [`ndarray`](#ndarray) | dense, owning N-dimensional array |
 | [`vec` / `mat` / `cube`](#dynamic-aliases) | rank-1, rank-2 and rank-3 aliases of `ndarray` with runtime extents (using `dextents`) |
 | [`vec_fixed` / `mat_fixed` / `cube_fixed`](#fixed-size-aliases) | rank-1, rank-2 and rank-3 aliases of `ndarray` with compile-time extents (using `extents` with all extents static) |
-| [`.data()`](#data) | Pointer to an owning array's contiguous storage |
-| [`.to_mdspan()`](#to-mdspan) | Non-owning `mdspan` representation of an owning array |
+| Interoperability with other libraries | [`.data()`](#data) and [`.to_mdspan()`](#to-mdspan) provide access to owning arrays for pointer-based and mdspan-based code, respectively |
 | [Operators](#operators) | element-wise arithmetic, comparisons, logical operations, and compound assignment |
 
 <a id="selectors-and-views"></a>
@@ -179,8 +178,9 @@ The suffix specifies the compile-time extents: a single digit for vectors, two d
 <a id="data"></a>
 ### `.data()`
 
-`.data()` returns a pointer to the owning array's contiguous storage. The pointer
-does not own the storage, and the physical element order follows the array's
+`.data()` returns a pointer to an `ndarray`'s contiguous storage, enabling
+interoperability with pointer-based libraries such as BLAS and LAPACK. The pointer
+does not own the storage, and the physical element order depends on the array's
 layout.
 
 **See also:** [`.to_mdspan()`](#to-mdspan), [memory layout](#layout),
@@ -189,10 +189,12 @@ layout.
 <a id="to-mdspan"></a>
 ### `.to_mdspan()`
 
-`.to_mdspan()` returns a non-owning `mdspan` representation of an `ndarray`. The
-result references the original array's storage, does not create an independent
-copy, and has extents and layout corresponding to the owning array. This
-interface is not provided by view classes.
+`.to_mdspan()` returns a non-owning `mdspan` representation of an `ndarray`,
+enabling interoperability with `mdspan`-based code. The result references the
+original array's storage without copying it and preserves the array's extents
+and layout.
+
+This interface is not provided by view classes.
 
 **See also:** [`.data()`](#data), [lifetime and assignment](#lifetime),
 [owning-array interop](#low-level).
