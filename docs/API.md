@@ -53,8 +53,7 @@
 
 | Entry | Description |
 |---|---|
-| [Array attributes](#array-attributes) | Rank, extents, size and empty-state queries |
-| [`.stride(r)`](#stride) | Physical storage stride along axis `r` |
+| [Array attributes](#array-attributes) | Rank, extents, size, strides and empty-state queries |
 | [`.data()`](#data) | Pointer to the owning array's contiguous storage |
 | [`.to_mdspan()`](#to-mdspan) | Non-owning `mdspan` representation of an owning array |
 | [Element-wise expressions](#expressions) | Element-wise operators, functions and assignment |
@@ -555,7 +554,7 @@ auto positives = refined[refined > 5];
 
 ## Member functions and operations
 
-<a id="array-attributes"></a><a id="inspection"></a>
+<a id="array-attributes"></a><a id="inspection"></a><a id="stride"></a>
 ### Array attributes
 
 | Member | Description |
@@ -563,24 +562,15 @@ auto positives = refined[refined > 5];
 | `.rank()` / `.rank_dynamic()` | Number of dimensions / number of runtime dimensions |
 | `.extents()` / `.extent(r)` | Array dimensions / size along a specified axis |
 | `.size()` / `.empty()` | Total number of elements / whether the array is empty |
+| `.stride(r)` | Physical storage stride along axis `r`, measured in elements (`ndarray` only) |
 
 ```cpp
 size_type n = A.size();
 index_type rows = A.extent(0);
 ```
 
-**See also:** [`.stride(r)`](#stride), [`.data()`](#data),
+**See also:** [`.data()`](#data),
 [`.to_mdspan()`](#to-mdspan), [layout](#layout).
-
-<a id="stride"></a>
-### `.stride(r)`
-
-`.stride(r)` returns the physical storage stride along axis `r`, measured in
-elements. It is an `ndarray`-only interface and describes memory layout rather
-than logical array shape.
-
-**See also:** [Array attributes](#array-attributes), [memory layout](#layout),
-[owning-array interop](#low-level).
 
 <a id="data"></a>
 ### `.data()`
@@ -589,7 +579,7 @@ than logical array shape.
 does not own the storage, and the physical element order follows the array's
 layout.
 
-**See also:** [`.stride(r)`](#stride),
+**See also:** [Array attributes](#array-attributes),
 [`.to_mdspan()`](#to-mdspan), [owning-array interop](#low-level).
 
 <a id="to-mdspan"></a>
@@ -874,8 +864,9 @@ the test suite.
 
 The mdspan-oriented interface belongs only to an owning `ndarray`:
 
-- [`ndarray`](#ndarray) provides iterators and the [`stride`](#stride),
-  [`data`](#data), and [`to_mdspan`](#to-mdspan) interfaces described above.
+- [`ndarray`](#ndarray) provides iterators and the `.stride(r)`,
+  [`.data()`](#data), and [`.to_mdspan()`](#to-mdspan) interfaces described
+  above.
 - `begin()/end()` iterate contiguous physical storage. For a default-layout
   array this is the same order as `flat()`; for a non-default layout it is the
   physical order.
